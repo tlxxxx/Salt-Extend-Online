@@ -103,8 +103,7 @@ public final class Salt1193StreamAdapter implements StreamBinding {
     }
 
     private static String failureCode(Throwable failure) {
-        if(failure instanceof io.github.yghfv.saltneri.plugin.bilibili.BiliClient.PlatformRejected
-                || failure instanceof io.github.yghfv.saltneri.plugin.netease.NeteaseClient.PlatformRejected) return "REJECTED";
+        if(failure instanceof io.github.yghfv.saltneri.plugin.qqmusic.QqMusicHttp.Rejected) return "REJECTED";
         if(failure instanceof java.net.SocketTimeoutException) return "NETWORK_TIMEOUT";
         if(failure instanceof java.io.IOException) return "AUDIO_RESOLUTION";
         return "STREAM_CREATE";

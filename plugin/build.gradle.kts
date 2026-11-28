@@ -89,7 +89,6 @@ tasks.processResources {
     from("src/main/resources/" + if (experimentalAdapter) "preference_config_experimental.json" else "preference_config.json") {
         rename { "preference_config.json" }
     }
-    from(rootProject.files("licenses/MineRadio-GPL-3.0.txt")) { into("META-INF/licenses") }
     from(rootProject.files("LICENSE", "THIRD_PARTY_NOTICES.md")) {
         into("META-INF/licenses")
     }
@@ -106,7 +105,7 @@ spmod {
     PluginProvider = pluginMetadata.getProperty("provider")
     PluginName = pluginMetadata.getProperty("name")
     PluginOpenSourceUrl = pluginMetadata.getProperty("openSourceUrl")
-    PluginDescription = if (experimentalAdapter) "Native Salt sidebar/catalog/QR UI and explicit playback preview; unverified." else "Passive host preview; online playback is not connected yet."
+    PluginDescription = if (experimentalAdapter) "QQ Music only: native Salt sidebar, catalog, QR/web login, playback and lyrics." else "QQ Music host inspection preview; online playback is not connected."
     PluginPermissions = if (experimentalAdapter) listOf(com.xuncorp.spw.workshop.gradle.PluginPermission.CLASS_TRANSFORM) else emptyList()
     PluginHasConfig = true
 }

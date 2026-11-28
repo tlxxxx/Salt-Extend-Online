@@ -3,13 +3,13 @@ package io.github.yghfv.saltneri.plugin.qqmusic;
 /* QRC/text and nearest translation behavior adapted from mygo-qyin (AGPL-3.0).
  * Salt serialization, bounded XML handling and explicit gap markers are local. */
 
-import io.github.yghfv.saltneri.plugin.netease.NeteaseLyricsText;
 import java.io.IOException;
 import java.util.*;
 import java.util.regex.*;
 
 public final class QqMusicLyricsText {
     private static final long MAX_TIME=7L*24*3600*1000;
+    private static final int MAX_CHARS=262_144;
     private static final Pattern CONTENT=Pattern.compile("\\bLyricContent\\s*=\\s*([\"'])(.*?)\\1",Pattern.DOTALL);
     private static final Pattern LINE=Pattern.compile("^\\[(\\d{1,9}),(\\d{1,9})](.*)$");
     private static final Pattern WORD=Pattern.compile("\\((\\d{1,9}),(\\d{1,9})\\)");
@@ -22,8 +22,7 @@ public final class QqMusicLyricsText {
     public static String convert(String original,String translation) throws IOException {
         original=normalize(original);translation=normalize(translation);
         List<Line> lines=qrc(original);
-        if(lines.isEmpty())return NeteaseLyricsText.convert(Map.of("lrc",Map.of("lyric",cleanTranslation(original)),
-                "tlyric",Map.of("lyric",cleanTranslation(translation))));
+        if(lines.isEmpty())return plainLrc(original,translation);
         List<Line> translated=qrc(translation);
         if(translated.isEmpty())translated=lrc(translation);
         Map<Line,String> paired=new HashMap<>();
@@ -49,11 +48,28 @@ public final class QqMusicLyricsText {
             out.append('<').append(time(line.end())).append(">\n");
             String sub=paired.get(line);
             if(sub!=null)out.append('[').append(time(line.start())).append(']').append(sub).append('\n');
-            if(out.length()>NeteaseLyricsText.MAX_CHARS)throw invalid();
+            if(out.length()>MAX_CHARS)throw invalid();
         }
         return out.toString();
     }
     public static boolean hasWords(String original) throws IOException {return !qrc(normalize(original)).isEmpty();}
+    /** QQ 的普通 LRC/翻译回退；输出 Salt 可识别的逐行时间轴。 */
+    private static String plainLrc(String original,String translation) throws IOException {
+        List<Line> main=lrc(original);
+        if(main.isEmpty())return null;
+        List<Line> trans=lrc(translation);
+        StringBuilder out=new StringBuilder();
+        for(Line line:main) {
+            out.append('[').append(time(line.start())).append(']').append(line.text()).append('\n');
+            String sub=null;
+            for(Line candidate:trans) {
+                if(Math.abs(candidate.start()-line.start())<=450 && !candidate.text().equals(line.text())) {sub=candidate.text();break;}
+            }
+            if(sub!=null)out.append('[').append(time(line.start())).append(']').append(sub).append('\n');
+            if(out.length()>MAX_CHARS)throw invalid();
+        }
+        return out.toString();
+    }
     private static List<Line> qrc(String input) throws IOException {
         String text=input;
         if(text.stripLeading().startsWith("<")) {
@@ -109,7 +125,8 @@ public final class QqMusicLyricsText {
     }
     private static String normalize(String text) throws IOException {
         if(text==null)return "";
-        if(text.length()>NeteaseLyricsText.MAX_CHARS || text.indexOf('\0')>=0)throw invalid();
+        if(text.length()>MAX_CHARS || text.indexOf('\0')>=0)throw invalid();
+        if(text.matches("(?s).*&(?!amp;|lt;|gt;|quot;|apos;|#[0-9]+;|#x[0-9A-Fa-f]+;)[A-Za-z][A-Za-z0-9]*;.*"))throw invalid();
         return text.replace("\r\n","\n").replace('\r','\n').replace("\ufeff","");
     }
     private static String cleanTranslation(String text) {

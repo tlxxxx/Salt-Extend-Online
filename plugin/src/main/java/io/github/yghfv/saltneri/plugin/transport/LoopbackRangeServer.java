@@ -729,7 +729,7 @@ public final class LoopbackRangeServer implements AutoCloseable {
     }
 
     private static HttpURLConnection openMedia(URI uri) throws IOException {
-        return PinnedHttpsConnection.kugouMedia(uri);
+        return new PinnedHttpsConnection(uri);
     }
 
     private static Thread daemon(Runnable runnable, String name) {

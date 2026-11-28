@@ -52,13 +52,28 @@ public final class QqMusicCatalog {
         catch(IOException failure) {throw CatalogFailure.wrap(CatalogFailure.Stage.QQ_CONTENTS,CatalogFailure.Reason.RESPONSE,failure);}
     }
     private Page search(Query q,RequestScope r) throws IOException {
-        var data=http.call("music.search.SearchCgiService","DoSearchForQQMusicDesktop",
-                Map.of("query",q.keyword(),"search_type",0,"num_per_page",20,"page_num",q.page()),account,Map.of("ct",11,"cv",0),r);
-        var song=object(object(data.get("body")).get("song"));
-        var rows=array(song.get("list"));if(rows.size()>20)throw new IOException("QQ search page too large");
-        long total=number(object(data.get("meta")).get("sum"),-1);
-        if(total<0)throw new IOException("QQ search total missing");
-        return page("\u641c\u7d22\uff1a"+q.keyword(),songs(rows),q.page()*20L<total,total);
+        try {
+            // QMQ 的登录搜索通道：模块名作为信封 key，部分账号在 req_0 通道会被限制。
+            var data=account==null
+                    ? http.call("music.search.SearchCgiService","DoSearchForQQMusicDesktop",
+                        Map.of("query",q.keyword(),"search_type",0,"num_per_page",20,"page_num",q.page()),null,Map.of("ct",11,"cv",0),r)
+                    : http.callModule("music.search.SearchCgiService","DoSearchForQQMusicDesktop",
+                        Map.of("query",q.keyword(),"search_type",0,"num_per_page",20,"page_num",q.page()),account,r);
+            var body=object(data.get("body"));
+            var song=object(body.get("song"));
+            var rows=array(song.get("list"));if(rows.size()>20)throw new IOException("QQ search page too large");
+            long total=number(song.getOrDefault("totalnum",object(data.get("meta")).get("sum")),-1);
+            if(total<0)throw new IOException("QQ search total missing");
+            return page("\u641c\u7d22\uff1a"+q.keyword(),songs(rows),q.page()*20L<total,total);
+        } catch(QqMusicHttp.Rejected rejected) {
+            r.check();
+            // QMQ 的网页搜索回退：只读、匿名可用，避免登录搜索通道受限时整个搜索不可用。
+            var data=http.legacySearch(q.keyword(),q.page(),20,r);
+            var song=object(data.get("song"));
+            var rows=array(song.get("list"));if(rows.size()>20)throw new IOException("QQ legacy search page too large");
+            long total=number(song.getOrDefault("totalnum",rows.size()),rows.size());
+            return page("\u641c\u7d22\uff1a"+q.keyword(),songs(rows),q.page()*20L<total,total);
+        }
     }
     private Page discover(Query q,RequestScope r) throws IOException {
         var data=http.call("music.playlist.PlaylistSquare","GetRecommendFeed",Map.of("From",(q.page()-1)*20,"Size",20),

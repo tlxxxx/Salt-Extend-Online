@@ -1,117 +1,56 @@
-<div align="center">
+# Salt Extend Online · QQ 音乐
 
-# Salt Extend Online
+在 Salt Player 中登录 QQ 音乐，浏览、搜索、收藏歌单并沿用 Salt 原生播放队列、音效与歌词页。
 
-**在 Salt Player 中听 Bilibili、网易云、QQ 音乐、酷狗音乐和 Apple Music**
+本分支只保留 QQ 音乐接口。Bilibili、网易云、酷狗音乐、Apple Music、视频与自动换源已移除，代码按 QQ 单平台重新收敛。
 
-浏览、搜索、管理歌单，沿用 Salt 原生播放队列、音效与歌词页。
-
-[![Steam 创意工坊](https://img.shields.io/badge/Steam-创意工坊-1b2838?logo=steam&logoColor=white)](https://steamcommunity.com/sharedfiles/filedetails/?id=3835352817)
-[![下载模组](https://img.shields.io/badge/GitHub-下载模组-24292f?logo=github&logoColor=white)](https://github.com/YGHFv/Salt-Extend-Online/releases)
-[![构建状态](https://github.com/YGHFv/Salt-Extend-Online/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/YGHFv/Salt-Extend-Online/actions/workflows/build.yml)
-
-**1.0.7 · 开发预览** · Windows / Steam Salt 1.19.3
-
-</div>
-
-## 界面预览
-
-实机截图，点击查看原图。
-
-<table>
-  <tr>
-    <td width="50%" align="center">
-      <a href="docs/images/bilibili-subscriptions.png"><img src="docs/images/bilibili-subscriptions.png" alt="Bilibili 订阅合集卡片与顶部平台快捷入口" width="100%"></a>
-      <br><strong>Bilibili · 订阅合集</strong>
-    </td>
-    <td width="50%" align="center">
-      <a href="docs/images/bilibili-search.png"><img src="docs/images/bilibili-search.png" alt="Bilibili 搜索结果、播放量与时长" width="100%"></a>
-      <br><strong>Bilibili · 搜索</strong>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" align="center">
-      <a href="docs/images/netease-discovery.png"><img src="docs/images/netease-discovery.png" alt="网易云发现歌单与 Salt 底部播放控制" width="100%"></a>
-      <br><strong>网易云 · 发现歌单</strong>
-    </td>
-    <td width="50%" align="center">
-      <a href="docs/images/plugin-settings.png"><img src="docs/images/plugin-settings.png" alt="Salt 原生模组设置中的侧栏、首页与音质选项" width="100%"></a>
-      <br><strong>模组设置 · 侧栏与播放偏好</strong>
-    </td>
-  </tr>
-</table>
-
-## 主要功能
+## 功能
 
 | 功能 | 说明 |
 | --- | --- |
-| 五平台浏览 | Bilibili / 网易云 / QQ 音乐 / 酷狗音乐发现、搜索、收藏；Apple Music 热门、搜索、资料库专辑和歌单 |
-| 酷狗音乐在线接入 | KA Music API 服务接入，扫码登录、推荐歌单、搜索、歌单、原生播放与 KRC 逐字歌词 |
-| QQ 个性化推荐 | 发现页增加每日推荐和猜你喜欢，登录后读取账号专属歌曲 |
-| Apple Music 播放 | MusicKit 浏览器解码并将 PCM 交给 Salt 原生播放器，支持队列、音量、跳转和歌单；需要有效订阅 |
-| 原生播放与歌单 | 双击播放、整单播放、插播、添加到 Salt 歌单，在线队列与歌单支持重启恢复 |
-| 播放页视频 | B站曲目及带 MV 的网易云／QQ 歌曲支持视频；左键单击画面暂停／继续；指针静止 3 秒同时隐藏播放控件和右上角窗口按钮，移动恢复；底部保留原生整页展开／收起及动画，下一首有视频时自动续播 |
-| 逐字歌词 | 网易云 YRC、QQ 音乐 QRC、酷狗音乐 KRC，兼容普通 LRC 与翻译，显示在 Salt 原生歌词页 |
-| 列表与封面 | 卡片／单列／双列切换，歌曲列表右上角一键播放（猜你喜欢／私人 FM 播放当前已加载歌曲），合集搜索、排序、分页，列表及播放封面加载 |
-| 音质与缓存 | B站 6 档、网易云 8 档、QQ 音乐 10 档、酷狗音乐 3 档；默认视频分辨率与自动降级，视频模式按实际队列预热当前及后三首的首尾数据，连续播放有限预读 |
-| 界面设置 | 侧栏管理、自动换源、音质、代理设置、默认栏目分别进入二级页面，跟随 Salt 主题 |
-| 逐源代理 | 五个平台默认直连（绕过代理），可分别切换为使用系统 HTTP／SOCKS 代理；新请求生效 |
-| 平台收藏与订阅 | 歌曲右键收藏到当前平台歌单，已有歌曲置灰；歌单右键订阅或播放全部 |
-| 自动换源 | 网易云、QQ 音乐、酷狗音乐、Apple Music 可独立启用 Bilibili 备用音源，保留原歌曲信息和歌词 |
-| 连续播放缓冲 | 播放读取按分段协调，慢速预加载不再锁住整首歌曲；Apple Music 连续内存缓冲并预热原生解码探测后的分段 |
+| QQ 音乐登录 | QQ 扫码、微信扫码、官方网页登录自动抓取 Cookie、Cookie 导入 |
+| 会员状态 | 登录后按 320K / 母带实测权限显示绿钻、超级会员；全音质按账号实际权益使用 |
 
-## 安装与使用
+> 插件只使用当前账号本身已有的 QQ 音乐权益，不绕过会员、付费专辑或版权限制。无完整音轨权限时按 QMQ 回退 30 秒试听。
+| 浏览与搜索 | 发现、每日推荐、猜你喜欢、我的歌单、订阅歌单、歌曲搜索 |
+| 外部歌单导入 | 粘贴 QQ 音乐歌单链接或 ID，直接打开并沿用完整歌单、全部播放与保存功能 |
+| 歌单管理 | 读取、收藏/订阅、添加歌曲到 QQ 音乐歌单 |
+| 原生播放 | 双击播放、整单播放、插播与 Salt 歌单保存 |
+| 逐字歌词 | QRC / LRC、翻译与逐字时间轴显示在 Salt 原生歌词页 |
+| 音质 | 按账号权限逐级降级；无完整音轨权限时按 QMQ 回退 30 秒试听 |
+| 缓存 | 音频与封面分段缓存，可设置上限并后台清理 |
+| 界面 | Salt 原生侧栏、内容页、账号菜单与设置页 |
 
-1. 从 [Steam 创意工坊](https://steamcommunity.com/sharedfiles/filedetails/?id=3835352817) 订阅，或在 [Releases](https://github.com/YGHFv/Salt-Extend-Online/releases) 下载 `.spmod` 并导入 Salt 模组管理。
-2. 启用模组并授予所需权限，包括 `CLASS_TRANSFORM`。更新后完整退出并重启 Salt，同 ID 旧版只保留一个启用实例。
-3. 点击侧栏或顶部的 Bilibili / 网易云 / QQ 音乐 / 酷狗音乐入口，在平台页登录后浏览内容。双击曲目播放，右键可插播或加入 Salt 歌单。
+## 连接方式
 
-网易云扫码和网易云／QQ「官方网页登录」需要 **Microsoft Edge**。登录使用独立临时浏览器环境，不读取日常浏览器已有账号；遇到平台风控时需在官方页面完成验证。
+QQ 音乐请求统一走 `musicu.fcg` 的 `req_0` 信封，默认参数与 QMQ 对齐：
 
-Apple Music 入口支持热门、搜索、我的专辑和我的歌单；点击账号图标在独立 Edge 中登录后，双击歌曲进入 Salt 原生队列。播放使用后台私有 Edge 的 MusicKit 解码，PCM 音频交给 Salt 的 BASS 通道，使用 Salt 的音量、音效、暂停和进度控制。整单播放、插播和本地歌单保存沿用原生队列。需要有效 Apple Music 订阅；缺少 catalog ID 的资料库曲目不可点播。插件的 PCM 缓存有内存上限，Salt 的原生读取器另有临时 Range 文件；未启用持久音频缓存或后三首预下载。浏览器 PCM 到 BASS 已完成合成音频验证，订阅账号的实际歌曲播放仍待登录验收。
+```text
+ct=24, cv=4747474, platform=yqq.json,
+uin, authst, g_tk=5381, format=json
+```
 
-酷狗音乐接入使用参考项目的第三方 **KA Music API 服务**（`music.api.hoilai.cn`）。扫码后会保存该服务的 session ID，用于酷狗音乐账号、歌单和音轨请求；退出即撤销本地凭据。公开搜索与推荐可匿名浏览，播放可能要求扫码并完成平台验证。
-音轨地址保留接口的原始协议：两个官方 `fs.youthandroid*.kugou.com` 音频节点使用 HTTP，其余地址使用 HTTPS；账号凭据仅发送至 HTTPS API。已验证三首真实酷狗音乐音轨经 Salt 原生解码器完整解码及进度跳转。
+搜索优先使用 QMQ 的模块名信封；受限时回退公开网页搜索接口。vkey、歌曲详情、歌词和歌单仍由固定白名单目标与可取消请求承载，不暴露 Cookie、音频地址或任意代理。
 
-音质以当前账号的官方权限为准，只播放可访问的完整音轨，不提供试听替代、会员或风控绕过。B站搜索需要登录，网易云部分匿名接口也可能要求登录。
+## 安装
 
-## 版本与兼容
+1. 从 Releases 下载 `.spmod` 并导入 Salt 模组管理；
+2. 启用模组并授予 `CLASS_TRANSFORM` 权限；
+3. 重启 Salt，点击侧栏 QQ 音乐入口，登录后浏览。
 
-**1.0.7** 修复启动恢复在线曲目时将封面占位 FLAC 当作音频准备而弹出“未知错误”：恢复选中曲目，手动播放时再准备在线音源。视频首次读取最多 512 KiB，小型头尾探测只下载请求范围；后台按当前及后三首预热首尾，避免完整长视频占用下载线程，并参考 PiliPlus 优先普通 CDN。原因与验证见 [启动错误与长视频加载修复](docs/STARTUP_VIDEO_FIX_1.0.7.md)。
+点击「自动抓取 Cookie（官方登录）」后，在独立临时 Edge 中完成 QQ 音乐登录；插件会在登录过程中自动读取并验证 Cookie，无需手动复制粘贴，也不会读取日常浏览器资料。透明代理的 fake-IP（198.18.0.0/15）已放行，仍保留固定 QQ 目标和 TLS 主机名校验。
 
-**1.0.6** 修复网易云“私人雷达”打开时报 `NET_CONTENTS/RESPONSE`：兼容歌单歌曲中 `alg:null` 后重复返回算法字符串的格式，分页与完整队列保持原有校验。授权后优先安装平台入口，保存歌单、播放恢复、视频绑定与 Windows 媒体身份改在入口可用后后台准备；权限等待间隔从 1 秒缩短为 100 毫秒。后续准备不持有界面操作锁，停止先撤销当前实例，再排空后台工作，避免清理与发布形成循环等待。原因与验证见 [私人雷达与启用延迟修复](docs/ACTIVATION_LATENCY_FIX_1.0.6.md)。
+## 构建
 
-**1.0.5** 修复网易云大尺寸封面空白，列表和播放封面分别请求 CDN 的 480／1024 像素版本。修复后台初始化仅检查一次权限／安装界面、失败后不自动重试的问题；启用后等待宿主授权状态就绪并有限重试，未授权或持续安装失败时显示提示。诊断日志新增权限状态、安装阶段、失败类别与尝试次数。详见 [封面与启用未生效修复](docs/COVER_ACTIVATION_FIX_1.0.5.md)。
-
-**1.0.4** 第二轮检查进一步拆开视频原生命令、后台缓存撤销、Apple Music 浏览器／PCM 清理，以及保存歌曲和封面 I/O 与界面状态锁之间的等待。后台任务在发布前重新检查会话和取消状态；详见 [全量复查与等待链修复](docs/LOGIC_AUDIT_1.0.4.md)。
-
-**1.0.3** 根据本机现场定位并修复原生窗口回调被回收后点击失效的问题，同时将视频读取／画面释放／句柄销毁按顺序放到后台，避免关闭视频阻塞界面；缓存上限、清理、撤销和停止的磁盘维护也避开界面线程。原因、扩大检查范围与验证见 [本机卡死与生命周期修复](docs/DEVICE_FREEZE_FIX_1.0.3.md)。已失效的原生回调需要完整退出并重启 Salt 才能恢复。
-
-**1.0.2** 在模组配置最下面增加“导出诊断日志”，后台保存到用户目录下的 `Downloads\Salt-Extend-Diagnostics`。包含模组状态、两次线程快照和最近宿主日志中的异常类型／调用栈；Cookie、账户资料、令牌、地址及未知正文过滤为 `qqcookie` 等固定标记。脱敏策略和验证见 [诊断日志导出](docs/DIAGNOSTIC_EXPORT_1.0.2.md)。
-
-**1.0.1** 修复翻页清理封面时同步断开慢连接阻塞界面线程的问题，合并请求定时线程；补齐视频分段缓存、分辨率降级及官方 CDN 备用地址处理。原因、PiliPlus 参考范围和验证见 [翻页卡顿与视频缓存](docs/VIDEO_CACHE_UI_FIX_1.0.1.md)。
-
-**1.0.0** 修复模组更新／卸载后侧栏清理触发缺类异常、导致界面停止重组但快捷键仍有效的问题。宿主探测、歌单恢复准备、系统媒体身份注册和界面钩子安装改为后台初始化，减少安装模组后对 Salt 启动的阻塞；旧格式歌单恢复也减少重复文件检查。初始化期间打开设置会提示当前状态。原因、复现和验证范围见 [界面卡死与启动优化](docs/UI_STARTUP_FIX_1.0.0.md)。更新后需要完整退出并重新启动播放器。
-
-同时包含 QQ 歌曲音频地址 404/410 的官方节点与音质降级、无专辑单曲的官方歌曲封面补齐，以及自动构建默认关闭置顶桌面测试窗口，详见 [播放与测试窗口修复及尚未解决的歌曲差异](docs/PLAYBACK_CI_FIX_0.9.11.md)。
-
-0.9.10 的全界面点击修复见 [窗口点击修复](docs/WINDOW_INPUT_FIX_0.9.10.md)。视频胶囊背景同步隐藏与输入锁修复见 [0.9.9 修复记录](docs/VIDEO_INPUT_FIX_0.9.9.md)。0.9.8 的视频初始化和右上角按钮修复见 [宿主钩子修复](docs/VIDEO_HOOK_FIX_0.9.8.md)。菜单定位、标题栏注册与视频缓冲回收修复见 [0.9.6 修复记录](docs/MENU_VIDEO_FIX_0.9.6.md)。逐源代理、视频和切歌续播见 [0.9.5 功能说明](docs/PROXY_VIDEO_0.9.5.md)。视频流畅度见 [0.9.4 修复记录](docs/VIDEO_PACING_0.9.4.md)。MusicKit → PCM → Salt 的实现和实际订阅歌曲待验收状态见 [Apple Music 原生播放](docs/APPLE_NATIVE_0.8.51.md)。其他历史修复见 [更新记录](docs/HISTORY.md)。
-
-实际回归基线为 **Windows / Steam Salt 1.19.3**。模组使用官方插件接口及部分原生 UI／播放内部绑定，按所需接口结构检查兼容性；未来宿主更新可能影响部分功能。
-
-自动回归覆盖原生界面、播放生命周期、封面和登录协议，并验证本机独立 Edge 启动。远端用户账号风控、会员内容及真实连续发声仍需实机验证。
-
-## 开发与文档
-
-完整构建需要 Python 3、JDK 25、PowerShell 和合法安装的 Salt：
+需要 Python 3、JDK 25、PowerShell 和合法安装的 Salt：
 
 ```powershell
 ./scripts/setup-native-ui.ps1
 ./scripts/build-local.ps1 -SaltHome 'D:\path\to\Salt Player for Windows' -JdkHome 'C:\path\to\jdk25' -Experimental
 ```
 
-输出位于 `plugin/build/libs/`。提交到 `main` 后先运行 GitHub 离线回归，再由仓库专用 Windows runner 完整回归和打包；提升版本号后自动发布开发预览 Release。
+输出位于 `plugin/build/libs/`。
 
-[构建指南](docs/BUILD.md) · [自动发版](docs/SELF_HOSTED_RELEASE.md) · [架构](docs/ARCHITECTURE.md) · [更新记录](docs/HISTORY.md) · [反馈问题](https://github.com/YGHFv/Salt-Extend-Online/issues)
+## 许可
 
-参考项目：[NeriPlayer](https://github.com/YGHFv/NeriPlayer) · [mygo-qyin](https://github.com/Amamiya23/mygo-qyin) · [MusicOne](https://github.com/HGODLK/MusicOne) · [MineRadio Apple Music Edition](https://github.com/FHJI-lgtm/MineRadio-Apple-Music-Specially-Customized-Edition) · [kgka Music](https://github.com/umr-xiaomai/kgka_Music_hl)。来源与许可见 [第三方声明](THIRD_PARTY_NOTICES.md)。
+插件代码沿用原项目与上游参考实现的许可；QQ 音乐接口字段与 QMQ 的实现保持一致。第三方来源与许可见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

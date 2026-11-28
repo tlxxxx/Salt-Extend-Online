@@ -30,7 +30,7 @@ public final class LibraryController implements AutoCloseable {
     private final Runnable navigation;
     private final BooleanSupplier authorized;
     private final Map<AccountPlatform, State> states = new EnumMap<>(AccountPlatform.class);
-    private AccountPlatform platform = AccountPlatform.NETEASE;
+    private AccountPlatform platform = AccountPlatform.QQMUSIC;
     private volatile int pageLimit=CatalogPaging.DEFAULT;
     private static final class State {
         final AccountPlatform platform;
@@ -79,7 +79,7 @@ public final class LibraryController implements AutoCloseable {
             State s = new State(p); states.put(p,s);
             s.cache = new CatalogPageCache(clock);
             Function<AccountCredentials, PlatformResolutionController.Resolver<Query, String, Page>> factory = account ->
-                    testLoader == null ? (q,k,scope,r) -> new CatalogClient(account,clock,CatalogHttp::openPinned,s.cache.discovery,s.cache.sessions,s.cache.qqRecommendations,s.cache.appleHttp,s.cache.netRecommendations).kugouCache(s.cache.kugouCache).load(q,r) : testLoader.apply(account);
+                    testLoader == null ? (q,k,scope,r) -> new CatalogClient(account,clock,io.github.yghfv.saltneri.plugin.qqmusic.QqMusicHttp::openPinned,s.cache.qqRecommendations).load(q,r) : testLoader.apply(account);
             // Catalog metadata has no signed audio URL; retain it until explicit refresh/account revocation.
             s.loader = new PlatformResolutionController<>("Catalog", account -> {
                 var resolver = factory.apply(account);
@@ -88,13 +88,12 @@ public final class LibraryController implements AutoCloseable {
                     page -> Instant.MAX, page -> "", CatalogFailure::diagnostic);
             s.complete = new PlatformResolutionController<>("Playlist", account -> (q,k,scope,r) -> {
                 if(testLoader==null) {
-                    var result=s.cache.all(account,q,r,()->new CatalogClient(account,clock,CatalogHttp::openPinned,s.cache.discovery,s.cache.sessions,s.cache.qqRecommendations,s.cache.appleHttp,s.cache.netRecommendations)
-                            .loadAll(q,r,s.cache,(done,total)->{s.completedPages=done;s.requestedPages=total;}));
+                    var result=s.cache.all(account,q,r,()->new CatalogClient(account,clock,io.github.yghfv.saltneri.plugin.qqmusic.QqMusicHttp::openPinned,s.cache.qqRecommendations).loadAll(q,r));
                     return new Contents(result.title(),result.items().stream().filter(i->i.enabled() && i.kind()==Kind.TRACK).toList());
                 }
                 var resolver = factory.apply(account); List<Item> all = new ArrayList<>(); Set<String> ids = new HashSet<>(); String title = "";
                 for (int page = 1; page <= 500; page++) {
-                    r.check(); Page result = resolver.resolve(new Query(q.platform(),q.view(),q.folder(),page,q.owner(),q.keyword(),false,Sort.DEFAULT,q.resource()),k,scope,r);
+                    r.check(); Page result = resolver.resolve(new Query(q.platform(),q.view(),q.folder(),page,q.owner(),q.keyword(),false,Sort.DEFAULT),k,scope,r);
                     if(result.totalCount()>10000 || page==500 && result.totalCount()<0 && result.items().size()==20) throw new java.io.IOException("Playlist exceeds bounded catalog");
                     title = result.title();
                     for (Item item : result.items()) if (item.enabled() && item.kind() == Kind.TRACK && ids.add(item.target())) all.add(item);
@@ -130,11 +129,23 @@ public final class LibraryController implements AutoCloseable {
     }
     private State stateFor(String token) { for (State s : states.values()) if (s.rows.containsKey(token)) return s; return null; }
     public synchronized void browse(AccountPlatform platform, View view) {
-        if (view == View.FOLDER || view == View.COLLECTION || view == View.SEARCH) throw new IllegalArgumentException("Use matching catalog action");
+        if (view == View.FOLDER || view == View.SEARCH) throw new IllegalArgumentException("Use matching catalog action");
         this.platform = platform; current().history.clear(); current().authorName=""; reset(current()); load(current(),new Query(platform,view,0,1));
     }
     public synchronized void search(String keyword) {
-        search(AccountPlatform.BILIBILI, keyword);
+        search(AccountPlatform.QQMUSIC, keyword);
+    }
+    /** Open an external QQ Music playlist by official link or raw playlist ID. */
+    public synchronized long importPlaylist(String input) {
+        if (!permitted()) throw new SecurityException("Catalog unavailable");
+        long id = QqPlaylistTarget.parse(input);
+        platform = AccountPlatform.QQMUSIC;
+        State s = current();
+        s.history.clear();
+        s.authorName = "";
+        reset(s);
+        load(s, new Query(AccountPlatform.QQMUSIC, View.FOLDER, id, 1));
+        return id;
     }
     public synchronized void search(AccountPlatform destination, String keyword) {
         Query q = new Query(destination,View.SEARCH,0,1,0,keyword);
@@ -164,8 +175,8 @@ public final class LibraryController implements AutoCloseable {
         navigation.run(); s.rows.clear(); s.visible = null; s.delivered=null; s.appending=false; s.chunks=1;s.visibleChunks=1;
         s.loadToken=UUID.randomUUID().toString();s.error = ""; s.query = next; s.account=accounts.apply(s.platform); s.loader.start(next,CatalogPaging.width(pageLimit));
     }
-    private static Query at(Query q, int page) { return new Query(q.platform(),q.view(),q.folder(),page,q.owner(),q.keyword(),q.reverse(),q.order(),q.resource()); }
-    private static Query allQuery(Query q) {return new Query(q.platform(),q.view(),q.folder(),1,q.owner(),q.keyword(),false,Sort.DEFAULT,q.resource());}
+    private static Query at(Query q, int page) { return new Query(q.platform(),q.view(),q.folder(),page,q.owner(),q.keyword(),q.reverse(),q.order()); }
+    private static Query allQuery(Query q) {return new Query(q.platform(),q.view(),q.folder(),1,q.owner(),q.keyword(),false,Sort.DEFAULT);}
     public synchronized void turn(int direction) {
         State s = current(); refresh(s);
         if(pageLimit==0)throw new IllegalStateException("Continuous catalog has no page buttons");
@@ -186,7 +197,7 @@ public final class LibraryController implements AutoCloseable {
         Item item = s.rows.get(token); if (item == null || !item.enabled()) throw new IllegalStateException("Stale row"); platform = s.platform;
         if (item.kind() != Kind.TRACK) {
             remember(s); reset(s); s.totalCount = item.count(); s.creator = item.subtitle(); s.title=item.title();
-            load(s,platform==AccountPlatform.APPLEMUSIC || platform==AccountPlatform.KUGOU?new Query(platform,View.FOLDER,1,1,0,"",false,Sort.DEFAULT,item.target()):new Query(platform,item.kind() == Kind.COLLECTION ? View.COLLECTION : View.FOLDER,Long.parseLong(item.target()),1,item.owner()));
+            load(s,new Query(platform,View.FOLDER,Long.parseLong(item.target()),1,item.owner()));
         } else prepare.accept(new OnlinePlaybackController.Target(platform,item.target()));
     }
     private void remember(State s) {
@@ -194,18 +205,6 @@ public final class LibraryController implements AutoCloseable {
         if(s.history.size()>=16) s.history.removeFirst();
         s.history.addLast(new Location(s.query,s.creator,s.authorName,s.contents==null?(s.query.reverse()?Sort.REVERSE:s.query.order()):s.sort,
                 s.contents==null?"":s.filter,s.contents,s.visible,s.visibleChunks,pageLimit));
-    }
-    public synchronized void author(String token) {
-        State s=stateFor(token); if(s==null) throw new IllegalStateException("Stale author"); refresh(s);
-        Item row=s.rows.get(token);
-        if(row==null || s.platform!=AccountPlatform.BILIBILI || row.owner()<=0) throw new IllegalStateException("Missing author identity");
-        platform=s.platform; remember(s); reset(s); s.authorName=row.subtitle().isBlank()?"UP "+row.owner():row.subtitle();
-        load(s,new Query(s.platform,View.AUTHOR_VIDEOS,0,1,row.owner()));
-    }
-    public synchronized void authorTab(boolean collections) {
-        State s=current(); refresh(s);
-        if(s.query==null || s.query.view()!=View.AUTHOR_VIDEOS && s.query.view()!=View.AUTHOR_COLLECTIONS) throw new IllegalStateException("No author page");
-        long owner=s.query.owner(); reset(s); load(s,new Query(s.platform,collections?View.AUTHOR_COLLECTIONS:View.AUTHOR_VIDEOS,0,1,owner));
     }
     public synchronized void back() {
         back(platform);
@@ -290,15 +289,10 @@ public final class LibraryController implements AutoCloseable {
             case TITLE -> items.sort(Comparator.comparing(Item::title,String.CASE_INSENSITIVE_ORDER));
             case ARTIST -> items.sort(Comparator.comparing(Item::subtitle,String.CASE_INSENSITIVE_ORDER));
             case DURATION -> items.sort(Comparator.comparingLong(Item::count));
-            // Missing counts (-1) follow real zeroes; stable sort preserves upstream ties.
-            case PLAY_COUNT -> items.sort(Comparator.comparingLong(Item::playCount).reversed());
         }
         return items;
     }
-    private Item withAuthor(State s,Item item) {
-        if(s.platform!=AccountPlatform.BILIBILI || s.query==null || s.query.view()!=View.COLLECTION || !item.subtitle().isBlank() || s.creator.isBlank()) return item;
-        return new Item(item.kind(),item.target(),item.title(),s.creator,item.count(),item.enabled(),item.cover(),item.owner(),item.playCount(),item.updatedAt());
-    }
+    private Item withAuthor(State s,Item item) { return item; }
     private void rebuild(State s) {
         rebuild(s,false);
     }
@@ -311,10 +305,10 @@ public final class LibraryController implements AutoCloseable {
         s.loadToken=UUID.randomUUID().toString();s.title=s.contents.title(); if(s.totalCount<0) s.totalCount=s.contents.items().size(); publish(s,s.visible.items(),append);
     }
     private void requireFolder(State s) {
-        refresh(s); if (s.query == null || s.query.view()!=View.FOLDER && s.query.view()!=View.COLLECTION) throw new IllegalStateException("Open a playlist first");
+        refresh(s); if (s.query == null || s.query.view()!=View.FOLDER) throw new IllegalStateException("Open a playlist first");
     }
     private boolean canPlayAll(State s) {
-        return s.query!=null && (s.query.view()==View.FOLDER || s.query.view()==View.COLLECTION
+        return s.query!=null && (s.query.view()==View.FOLDER
                 || !s.rows.isEmpty() && s.rows.values().stream().allMatch(i->i.kind()==Kind.TRACK));
     }
     private void complete(State s) {
@@ -335,23 +329,10 @@ public final class LibraryController implements AutoCloseable {
     }
     public synchronized void sort(Sort order) {
         State s=current(); refresh(s); Objects.requireNonNull(order);
-        if(s.query!=null && s.query.view()==View.AUTHOR_VIDEOS) {
-            if(order!=Sort.DEFAULT && order!=Sort.REVERSE && order!=Sort.PLAY_COUNT) throw new IllegalArgumentException("Unsupported author order");
-            if(s.sort==order && s.error.isEmpty() && !s.loader.snapshot().failed()) return;
-            s.complete.invalidate("");s.contents=null;s.fullMode=false;s.playPending=false;s.preserveWindow=false;
-            s.sort=order;
-            load(s,new Query(s.platform,View.AUTHOR_VIDEOS,0,1,s.query.owner(),"",order==Sort.REVERSE,order==Sort.PLAY_COUNT?order:Sort.DEFAULT));
-            return;
-        }
         requireFolder(s);
         if(s.sort==order && s.error.isEmpty() && !s.complete.snapshot().failed()) return;
         s.sort=order;s.preserveWindow=false;s.resultPage=1;
         s.chunks=1;
-        if(s.platform==AccountPlatform.BILIBILI && s.query.view()==View.COLLECTION && s.contents==null && s.filter.isEmpty()
-                && (order==Sort.DEFAULT || order==Sort.REVERSE)) {
-            s.complete.invalidate("");s.fullMode=false;s.playPending=false;
-            load(s,new Query(s.platform,View.COLLECTION,s.query.folder(),1,s.query.owner(),"",order==Sort.REVERSE)); return;
-        }
         complete(s); if(s.contents!=null) {s.query=at(s.query,1);rebuild(s);}
     }
     public synchronized void requestPlaylist() {
@@ -384,8 +365,8 @@ public final class LibraryController implements AutoCloseable {
         s.rows.forEach((token,item)->{
             Map<String,Object> row=new HashMap<>();
             row.put("token",token); row.put("kind",item.kind().name()); row.put("title",item.title());
-            row.put("subtitle",item.subtitle().isEmpty() ? (s.query!=null && (s.query.view()==View.AUTHOR_VIDEOS || s.query.view()==View.AUTHOR_COLLECTIONS)?s.authorName:s.creator) : item.subtitle());
-            row.put("count",item.count()); row.put("enabled",item.enabled()); row.put("author",s.platform==AccountPlatform.BILIBILI && item.owner()>0);
+            row.put("subtitle",item.subtitle().isEmpty() ? s.creator : item.subtitle());
+            row.put("count",item.count()); row.put("enabled",item.enabled()); row.put("author",false);
             row.put("collection",""); row.put("updated",Catalog.updated(item.updatedAt())); row.put("playCount",Catalog.plays(item.playCount()));
             row.put("duration",item.kind()==Kind.TRACK?Catalog.duration(item.count()):""); items.add(Map.copyOf(row));
         });
@@ -409,32 +390,12 @@ public final class LibraryController implements AutoCloseable {
         return resolveCover(token, request, false);
     }
     public java.net.URI resolveCover(String token, io.github.yghfv.saltneri.plugin.net.RequestScope request, boolean fallback) throws java.io.IOException {
-        Item item; AccountCredentials account; Query collection; AccountPlatform platform;
+        request.check();
         synchronized (this) {
-            State s = stateFor(token); if (s == null) return null; refresh(s); item = s.rows.get(token);
+            State s = stateFor(token); if (s == null) return null; refresh(s); Item item = s.rows.get(token);
             if (item == null) return null;
-            if(!fallback && s.resolvedCovers.containsKey(coverKey(item))) return s.resolvedCovers.get(coverKey(item));
-            if (item.cover() != null && !fallback) return item.cover();
-            if (fallback && item.cover() == null) return null;
-            platform=s.platform;
-            if(platform==AccountPlatform.QQMUSIC || platform==AccountPlatform.APPLEMUSIC || platform==AccountPlatform.KUGOU) return null;
-            if(platform==AccountPlatform.BILIBILI && (item.kind()!=Kind.COLLECTION || item.owner()<=0)) return null;
-            if(platform==AccountPlatform.NETEASE && item.kind()!=Kind.TRACK && item.kind()!=Kind.FOLDER) return null;
-            account = accounts.apply(s.platform);
-            collection = platform==AccountPlatform.BILIBILI?new Query(s.platform, View.COLLECTION, Long.parseLong(item.target()), 1, item.owner()):null;
-        }
-        // Network work must not hold the UI/catalog monitor. The row token also fences account changes.
-        request.check();
-        java.net.URI cover = platform==AccountPlatform.NETEASE?neteaseCoverLookup.resolve(account,item,request):coverLookup.resolve(account, collection, request);
-        request.check();
-        synchronized (this) {
-            State s = states.get(platform); refresh(s);
-            if(s.rows.get(token)!=item || accounts.apply(platform)!=account) return null;
-            if(cover!=null) {
-                s.resolvedCovers.put(coverKey(item),cover);
-                while(s.resolvedCovers.size()>256)s.resolvedCovers.pollFirstEntry();
-            }
-            return cover;
+            if (!fallback && s.resolvedCovers.containsKey(coverKey(item))) return s.resolvedCovers.get(coverKey(item));
+            return item.cover();
         }
     }
     public synchronized void playRow(String token, Consumer<OnlinePlaybackController.Target> play) {

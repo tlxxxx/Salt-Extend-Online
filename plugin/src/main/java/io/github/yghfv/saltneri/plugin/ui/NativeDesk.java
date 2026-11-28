@@ -8,7 +8,7 @@ import java.util.function.*;
 
 /** Native presentation boundary. No URLs, cookies or credentials in catalog/playback state. */
 public final class NativeDesk {
-    public enum Action { LOGIN, WEB_LOGIN, RESTORE, LOGOUT, SWITCH_ACCOUNT, CANCEL_LOGIN, ARM, STOP }
+    public enum Action { LOGIN, WX_LOGIN, WEB_LOGIN, AUTO_COOKIE, RESTORE, LOGOUT, SWITCH_ACCOUNT, CANCEL_LOGIN, ARM, STOP }
     public record State(Map<String, Object> catalog, Map<String, Object> playback,
                         AccountLoginController.Snapshot login) {
         @Override public String toString() { return "NativeDeskState[private QR redacted]"; }
@@ -23,10 +23,9 @@ public final class NativeDesk {
     public void cookieLogin(CookieLoginHandler handler) {cookieLogin=Objects.requireNonNull(handler);}
     public void loginCookie(AccountPlatform platform,String cookie) throws java.io.IOException {
         check();
-        if(platform!=AccountPlatform.NETEASE && platform!=AccountPlatform.QQMUSIC)throw new IllegalArgumentException("Cookie login unavailable");
+        if(platform!=AccountPlatform.QQMUSIC)throw new IllegalArgumentException("Cookie login unavailable");
         cookieLogin.login(platform,cookie);
     }
-    public static final String APPLE_PLAYBACK_INFO="登录有订阅的 Apple Music 账号后，双击歌曲即可在 Salt 内播放。";
     private Consumer<String> errorToast = text -> {};
     private final Map<String,String> reportedErrors = new java.util.HashMap<>();
     public void errorToast(Consumer<String> notifier) { errorToast=Objects.requireNonNull(notifier); }
@@ -105,8 +104,6 @@ public final class NativeDesk {
     public void page(int direction) { check(); library.turn(direction); }
     public void loadMore(AccountPlatform platform,String token) {check();library.loadMore(platform,token);}
     public void choose(String token) { check(); library.choose(token); }
-    public void author(String token) { check(); library.author(token); }
-    public void authorTab(boolean collections) { check(); library.authorTab(collections); }
     public void back() { check(); library.back(); }
     public boolean back(AccountPlatform platform) { check(); return library.back(platform); }
     public void playRow(String token) {
@@ -139,6 +136,7 @@ public final class NativeDesk {
         check(); return library.resolveCover(token, request, true);
     }
     public boolean currentRow(String token) { return permitted.getAsBoolean() && library.currentRow(token); }
+    public void importPlaylist(String input) { check(); library.importPlaylist(input); }
     public void leave() { library.cancelPendingPlayback(); player.invalidate("Page left; unsubmitted playback cancelled, catalog retained"); }
     public void action(AccountPlatform platform, Action action) { check(); actions.accept(platform, action); }
 }

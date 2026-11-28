@@ -9,13 +9,15 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /** A verified account revision. Old revisions are invalid after replacement, logout or disable. */
 public final class AccountCredentials {
-    public record Profile(String name, URI avatar) {
-        public static Profile from(AccountPlatform platform, Object name, Object avatar) {
+    public record Profile(String name, URI avatar, int vipType) {
+        public Profile(String name, URI avatar) { this(name, avatar, 0); }
+        public static Profile from(AccountPlatform platform, Object name, Object avatar) { return from(platform, name, avatar, 0); }
+        public static Profile from(AccountPlatform platform, Object name, Object avatar, int vipType) {
             String label = name instanceof String text && text.length() <= 128 && text.chars().noneMatch(Character::isISOControl) ? text : "";
             URI image = avatar instanceof String text ? io.github.yghfv.saltneri.plugin.library.CoverSource.parse(platform, text) : null;
-            return new Profile(label, image);
+            return new Profile(label, image, Math.max(0, Math.min(2, vipType)));
         }
-        @Override public String toString() { return "AccountProfile[redacted]"; }
+        @Override public String toString() { return "AccountProfile[vip=" + vipType + ", identity redacted]"; }
     }
     private final AccountPlatform platform;
     private final String userId;
@@ -37,7 +39,7 @@ public final class AccountCredentials {
         if (!AuthHttp.validUserAgent(userAgent)) throw new IOException("Invalid account browser context");
         this.userAgent = userAgent;
         this.platform = platform; this.userId = userId; scope = platform.name().toLowerCase(java.util.Locale.ROOT) + ":account:" + userId + ":" + UUID.randomUUID();
-        this.profile = Profile.from(platform, profile.name(), profile.avatar() == null ? null : profile.avatar().toString());
+        this.profile = Profile.from(platform, profile.name(), profile.avatar() == null ? null : profile.avatar().toString(), profile.vipType());
         cookies = new ScopedCookies(platform, clock); cookies.restore(entries);
         if (cookies.value(accountUri(), platform.loginCookie()).isEmpty()) throw new IOException("Confirmed login has no usable account credential");
     }

@@ -1,183 +1,56 @@
 {
   "proxy": [
-    {"type":"caption","title":"连接方式","summary":"默认全部直连（绕过代理）。代理使用系统已配置的 HTTP 或 SOCKS 代理，新请求生效。"},
-    {"key":"bili.proxy","type":"list","title":"Bilibili","summary":"接口、封面、音频和视频的连接方式。","entries":["直连（绕过代理）","使用系统代理"],"entry_values":["direct","system"],"default_value":"direct"},
-    {"key":"netease.proxy","type":"list","title":"网易云音乐","summary":"接口、封面、音频和 MV 的连接方式。","entries":["直连（绕过代理）","使用系统代理"],"entry_values":["direct","system"],"default_value":"direct"},
-    {"key":"qqmusic.proxy","type":"list","title":"QQ 音乐","summary":"接口、封面、音频和 MV 的连接方式。","entries":["直连（绕过代理）","使用系统代理"],"entry_values":["direct","system"],"default_value":"direct"},
-    {"key":"kugou.proxy","type":"list","title":"酷狗音乐","summary":"接口、封面和音频的连接方式。","entries":["直连（绕过代理）","使用系统代理"],"entry_values":["direct","system"],"default_value":"direct"},
-    {"key":"applemusic.proxy","type":"list","title":"Apple Music","summary":"接口、封面和 MusicKit 播放的连接方式。","entries":["直连（绕过代理）","使用系统代理"],"entry_values":["direct","system"],"default_value":"direct"}
+    {"type":"caption","title":"连接方式","summary":"QQ 音乐接口默认直连；可切换为系统 HTTP／SOCKS 代理，新请求生效。"},
+    {"key":"qqmusic.proxy","type":"list","title":"QQ 音乐","summary":"接口、封面和音频的连接方式。","entries":["直连（绕过代理）","使用系统代理"],"entry_values":["direct","system"],"default_value":"direct"}
   ],
   "sidebar": [
     {
       "key": "ui.sidebarOptimization",
       "type": "switch",
       "title": "侧栏优化",
-      "summary": "收起侧栏时，将导航图标移至顶部侧栏切换按钮右侧；再次展开自动还原。包括在线平台和本地歌单，窄窗口可横向滚动。默认关闭。",
+      "summary": "收起侧栏时，将导航图标移至顶部侧栏切换按钮右侧；再次展开自动还原。",
       "default_value": false
     },
     {
       "key": "ui.hiddenSidebar",
       "type": "switch",
       "title": "隐藏侧栏",
-      "summary": "仅在侧栏优化开启时生效。启用后收起侧栏，鼠标移到侧边或切换按钮不再自动展开；只有点击切换按钮才展开。",
+      "summary": "仅在侧栏优化开启时生效。启用后收起侧栏，鼠标移到侧边或切换按钮不再自动展开。",
       "default_value": false
     },
     {
       "key": "ui.hideSidebarToggle",
       "type": "switch",
       "title": "隐藏切换侧边栏按钮",
-      "summary": "隐藏窗口顶部的侧栏切换按钮，不改变侧栏状态；开启侧栏优化后快捷入口仍显示。可在模组设置中关闭以恢复。",
+      "summary": "隐藏窗口顶部的侧栏切换按钮，不改变侧栏状态。",
       "default_value": false
     },
     {
       "type": "button",
       "title": "修复侧栏入口",
-      "summary": "平台入口未出现时重新安装侧栏接入。",
+      "summary": "入口未出现时重新安装侧栏接入。",
       "action": "repairSidebar"
     }
   ],
-  "auto-source": [
-    {
-      "key": "netease.autoSourceSwitch",
-      "type": "switch",
-      "title": "网易云自动换源",
-      "summary": "完整音轨不可用时匹配 Bilibili 备用音源；保留原歌曲信息与歌词，需要已登录 B 站。",
-      "default_value": false
-    },
-    {
-      "key": "qqmusic.autoSourceSwitch",
-      "type": "switch",
-      "title": "QQ 音乐自动换源",
-      "summary": "完整音轨不可用时匹配 Bilibili 备用音源；保留原歌曲信息与歌词，需要已登录 B 站。",
-      "default_value": false
-    },
-    {
-      "key": "kugou.autoSourceSwitch",
-      "type": "switch",
-      "title": "酷狗音乐自动换源",
-      "summary": "完整音轨不可用时匹配 Bilibili 备用音源；保留原歌曲信息与歌词，需要已登录 B 站。",
-      "default_value": false
-    },
-    {
-      "key": "applemusic.autoSourceSwitch",
-      "type": "switch",
-      "title": "Apple Music自动换源",
-      "summary": "完整音轨不可用时匹配 Bilibili 备用音源；保留原歌曲信息与歌词，需要已登录 B 站。",
-      "default_value": false
-    }
-  ],
+  "auto-source": [],
   "quality": [
-    {
-      "key": "video.resolution",
-      "type": "list",
-      "title": "默认视频分辨率",
-      "summary": "Bilibili、网易云和 QQ MV 优先所选分辨率，不可用时自动降至较低的可用分辨率；视频模式预缓存当前视频及实际队列后三首，修改后重新加载当前视频。",
-      "entries": ["4K · 2160p", "2K · 1440p", "1080p", "720p", "480p", "360p"],
-      "entry_values": ["2160", "1440", "1080", "720", "480", "360"],
-      "default_value": "1080"
-    },
-    {
-      "key": "bili.quality",
-      "type": "list",
-      "title": "Bilibili 音质",
-      "summary": "优先所选音质，不可用时降至当前账号合法可用音轨；下一次打开曲目生效。",
-      "entries": [
-        "杜比",
-        "Hi-Res",
-        "无损",
-        "高音质",
-        "中音质",
-        "低音质"
-      ],
-      "entry_values": [
-        "dolby",
-        "hires",
-        "lossless",
-        "high",
-        "medium",
-        "low"
-      ],
-      "default_value": "high"
-    },
-    {
-      "key": "netease.quality",
-      "type": "list",
-      "title": "网易云音质",
-      "summary": "参考 NeriPlayer；会员档位需要相应权限，可接受服务端返回的较低音质，不播放试听。下一次打开曲目生效。",
-      "entries": [
-        "标准",
-        "较高",
-        "极高",
-        "无损",
-        "Hi-Res",
-        "高清环绕声",
-        "沉浸环绕声",
-        "超清母带"
-      ],
-      "entry_values": [
-        "standard",
-        "higher",
-        "exhigh",
-        "lossless",
-        "hires",
-        "jyeffect",
-        "sky",
-        "jymaster"
-      ],
-      "default_value": "standard"
-    },
     {
       "key": "qqmusic.quality",
       "type": "list",
       "title": "QQ 音乐音质",
-      "summary": "参考 NeriPlayer，按当前账号授权降级；只播放完整音轨，不播放试听。下次打开曲目生效。",
-      "entries": [
-        "标准",
-        "较高",
-        "极高",
-        "无损",
-        "Hi-Res",
-        "臻品全景声 5.1",
-        "臻品全景声 7.1",
-        "杜比",
-        "DTS:X",
-        "臻品母带"
-      ],
-      "entry_values": [
-        "standard",
-        "higher",
-        "exhigh",
-        "lossless",
-        "hires",
-        "atmos51",
-        "atmos71",
-        "dolby",
-        "dtsx",
-        "master"
-      ],
+      "summary": "按当前账号授权逐级降级；只播放完整音轨，不播放试听。",
+      "entries": ["标准", "较高", "极高", "无损", "Hi-Res", "臻品全景声 5.1", "臻品全景声 7.1", "杜比", "DTS:X", "臻品母带"],
+      "entry_values": ["standard", "higher", "exhigh", "lossless", "hires", "atmos51", "atmos71", "dolby", "dtsx", "master"],
       "default_value": "standard"
     },
     {
-      "key": "kugou.quality",
+      "key": "cache.limitMiB",
       "type": "list",
-      "title": "酷狗音乐音质",
-      "summary": "按当前账号可用权限读取完整音轨。",
-      "entries": [
-        "标准 128K",
-        "高品质 320K",
-        "无损 FLAC"
-      ],
-      "entry_values": [
-        "128",
-        "320",
-        "flac"
-      ],
-      "default_value": "128"
-    },
-    {
-      "type": "caption",
-      "title": "Apple Music",
-      "summary": "使用 MusicKit 当前可提供的完整音轨，由 Salt 播放；音质由 Apple 播放环境决定。"
+      "title": "缓存上限",
+      "summary": "在线音轨与封面的临时缓存预算。",
+      "entries": ["不缓存", "512 MiB", "1 GiB", "2 GiB", "4 GiB", "8 GiB"],
+      "entry_values": ["0", "512", "1024", "2048", "4096", "8192"],
+      "default_value": "2048"
     }
   ],
   "home": [
@@ -185,109 +58,18 @@
       "key": "ui.home",
       "type": "list",
       "title": "Salt 首页",
-      "summary": "启动时打开的页面；本地歌单自动逐个列出。恢复上次保留歌曲、平台或歌单页面。",
-      "entries": [
-        "恢复上次",
-        "歌曲",
-        "Bilibili",
-        "网易云",
-        "QQ 音乐",
-        "Apple Music",
-        "酷狗音乐"
-      ],
-      "entry_values": [
-        "restore",
-        "Track",
-        "BILIBILI",
-        "NETEASE",
-        "QQMUSIC",
-        "APPLEMUSIC",
-        "KUGOU"
-      ],
+      "summary": "启动时打开的页面。",
+      "entries": ["恢复上次", "歌曲", "QQ 音乐"],
+      "entry_values": ["restore", "Track", "QQMUSIC"],
       "default_value": "restore"
-    },
-    {
-      "key": "bili.home",
-      "type": "list",
-      "title": "Bilibili 默认首页",
-      "summary": "首次进入平台时打开的栏目。",
-      "entries": [
-        "发现",
-        "收藏",
-        "订阅"
-      ],
-      "entry_values": [
-        "DISCOVER",
-        "MINE",
-        "SAVED"
-      ],
-      "default_value": "DISCOVER"
-    },
-    {
-      "key": "netease.home",
-      "type": "list",
-      "title": "网易云 默认首页",
-      "summary": "首次进入平台时打开的栏目。",
-      "entries": [
-        "发现",
-        "收藏",
-        "订阅"
-      ],
-      "entry_values": [
-        "DISCOVER",
-        "MINE",
-        "SAVED"
-      ],
-      "default_value": "DISCOVER"
     },
     {
       "key": "qqmusic.home",
       "type": "list",
-      "title": "QQ 音乐 默认首页",
-      "summary": "首次进入平台时打开的栏目。",
-      "entries": [
-        "发现",
-        "收藏",
-        "订阅"
-      ],
-      "entry_values": [
-        "DISCOVER",
-        "MINE",
-        "SAVED"
-      ],
-      "default_value": "DISCOVER"
-    },
-    {
-      "key": "applemusic.home",
-      "type": "list",
-      "title": "Apple Music 默认栏目",
-      "entries": [
-        "发现",
-        "我的专辑",
-        "我的歌单"
-      ],
-      "entry_values": [
-        "DISCOVER",
-        "MINE",
-        "SAVED"
-      ],
-      "default_value": "DISCOVER"
-    },
-    {
-      "key": "kugou.home",
-      "type": "list",
-      "title": "酷狗音乐首页",
-      "summary": "进入酷狗音乐时显示的栏目。接入使用 KA Music API 服务。",
-      "entries": [
-        "推荐歌单",
-        "我的歌单",
-        "订阅歌单"
-      ],
-      "entry_values": [
-        "DISCOVER",
-        "MINE",
-        "SAVED"
-      ],
+      "title": "QQ 音乐默认首页",
+      "summary": "首次进入 QQ 音乐时打开的栏目。",
+      "entries": ["发现", "收藏", "订阅"],
+      "entry_values": ["DISCOVER", "MINE", "SAVED"],
       "default_value": "DISCOVER"
     }
   ]

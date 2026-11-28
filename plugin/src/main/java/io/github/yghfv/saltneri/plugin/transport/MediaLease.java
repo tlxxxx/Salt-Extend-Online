@@ -9,10 +9,8 @@ import java.util.Set;
 
 /** An already-authorized, fixed media resource, never a user-supplied proxy target. */
 public final class MediaLease {
-    public enum Platform { BILIBILI, NETEASE, QQMUSIC, KUGOU, APPLEMUSIC }
+    public enum Platform { QQMUSIC }
     private static final Set<String> HEADERS = Set.of("user-agent", "referer", "cookie");
-    // These official audio edges return HTTP URLs and do not present certificates for their hostnames.
-    private static final Set<String> KUGOU_HTTP_EDGES = Set.of("fs.youthandroid.kugou.com", "fs.youthandroid2.kugou.com");
     private final Platform platform;
     private final URI uri;
     private final Map<String, String> headers;
@@ -20,7 +18,6 @@ public final class MediaLease {
     private final Instant expiresAt;
     private final long length;
     private final java.util.function.BooleanSupplier active;
-    private final DecodedAudioSource decoded;
 
     public MediaLease(Platform platform, URI uri, Map<String, String> headers,
                       String accountScope, Instant expiresAt, long length) {
@@ -47,23 +44,11 @@ public final class MediaLease {
         }
         this.length = length;
         this.active=Objects.requireNonNull(active);
-        this.decoded=null;
     }
-    private MediaLease(DecodedAudioSource source,String scope,Instant expiry,java.util.function.BooleanSupplier active) {
-        platform=Platform.APPLEMUSIC;uri=null;headers=Map.of();
-        decoded=Objects.requireNonNull(source);accountScope=Objects.requireNonNull(scope);
-        expiresAt=Objects.requireNonNull(expiry);this.active=Objects.requireNonNull(active);
-        length=source.length();
-        if(scope.isBlank() || length<44 || length>2L*1024*1024*1024)throw new IllegalArgumentException("Invalid decoded audio bounds");
-    }
-    public static MediaLease appleMusic(DecodedAudioSource source,String scope,Instant expiry,java.util.function.BooleanSupplier active) {
-        return new MediaLease(source,scope,expiry,active);
-    }
-    DecodedAudioSource decoded() {return decoded;}
-    public void release() {if(decoded!=null)decoded.close();}
+    DecodedAudioSource decoded() {return null;}
+    public void release() { }
     /** A fallback keeps its CDN policy/cookies but is owned by the original logical account. */
     public MediaLease bindTo(String scope,java.util.function.BooleanSupplier sourceActive) {
-        if(decoded!=null)return new MediaLease(decoded,scope,expiresAt,()->isActive() && sourceActive.getAsBoolean());
         return new MediaLease(platform,uri,headers,scope,expiresAt,length,()->isActive() && sourceActive.getAsBoolean());
     }
     public boolean isActive() {try {return active.getAsBoolean();} catch(RuntimeException failure) {return false;}}
@@ -76,20 +61,10 @@ public final class MediaLease {
         Objects.requireNonNull(platform);
         Objects.requireNonNull(target);
         String host = target.getHost();
-        boolean allowed = host != null && switch (platform) {
-            case BILIBILI -> under(host, "bilivideo.com") || under(host, "bilivideo.cn")
-                    || host.toLowerCase(Locale.ROOT).matches("[a-f0-9]{32}\\.v\\.smtcdns\\.com");
-            case NETEASE -> under(host, "music.126.net");
-            case QQMUSIC -> under(host, "qqmusic.qq.com") || under(host, "music.tc.qq.com")
-                    || host.equalsIgnoreCase("aqqmusic.tc.qq.com");
-            case KUGOU -> under(host,"kugou.com") || under(host,"kgimg.com");
-            case APPLEMUSIC -> false; // MusicKit owns DRM and HTTPS; only the typed PCM port is registered.
-        };
-        boolean plainKugou = platform == Platform.KUGOU && "http".equalsIgnoreCase(target.getScheme())
-                && host != null && KUGOU_HTTP_EDGES.contains(host.toLowerCase(Locale.ROOT));
-        int port = plainKugou ? 80 : 443;
-        if (!allowed || !plainKugou && !"https".equalsIgnoreCase(target.getScheme())
-                || (target.getPort() != -1 && target.getPort() != port)
+        boolean allowed = host != null && (under(host, "qqmusic.qq.com") || under(host, "music.tc.qq.com")
+                || host.equalsIgnoreCase("aqqmusic.tc.qq.com"));
+        if (!allowed || !"https".equalsIgnoreCase(target.getScheme())
+                || (target.getPort() != -1 && target.getPort() != 443)
                 || target.getRawUserInfo() != null || target.getRawFragment() != null) {
             throw new IllegalArgumentException("Media target outside platform transport policy");
         }
@@ -100,7 +75,7 @@ public final class MediaLease {
         requireTarget(platform, to);
         if ("https".equalsIgnoreCase(from.getScheme()) && !"https".equalsIgnoreCase(to.getScheme()))
             throw new IllegalArgumentException("Media HTTPS downgrade rejected");
-        if (platform != Platform.BILIBILI && !from.getHost().equalsIgnoreCase(to.getHost()))
+        if (!from.getHost().equalsIgnoreCase(to.getHost()))
             throw new IllegalArgumentException("Cross-host media redirect rejected");
     }
 

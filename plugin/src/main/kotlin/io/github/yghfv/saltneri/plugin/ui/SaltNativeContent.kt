@@ -194,7 +194,7 @@ private fun Cover(ui: SaltNativeUi, token: String, platform: AccountPlatform, mo
     }
     val thumbnail = remember(png) { png?.let { try { ui.thumbnail(it) } catch (_: Exception) { null } } }
     DisposableEffect(thumbnail) { onDispose { thumbnail?.close() } }
-    val ratio=if(platform==AccountPlatform.BILIBILI) 16f/9f else 1f
+    val ratio=1f
     val frame=if(card) Modifier.fillMaxWidth().aspectRatio(if(mode==CoverMode.FIT) ratio else 1f)
         else Modifier.width(coverWidth(platform,mode)).height(48.dp)
     Box(frame.clip(ui.palette(currentComposer).shape()).semantics { if(card) contentDescription="\u5361\u7247\u5c01\u9762" }, contentAlignment = Alignment.Center) {
@@ -205,8 +205,7 @@ private fun Cover(ui: SaltNativeUi, token: String, platform: AccountPlatform, mo
             .background(Brush.verticalGradient(listOf(Color.Transparent,Color.Black.copy(alpha=0.72f))))
             .padding(start=8.dp,end=8.dp,top=18.dp,bottom=6.dp),verticalAlignment=Alignment.CenterVertically) {
             val style=ui.palette(currentComposer).sub().copy(color=Color.White)
-            if(platform==AccountPlatform.BILIBILI)ui.text((stats["playCount"] as? String) ?: "--",Modifier.weight(1f).semantics {contentDescription="\u5c01\u9762\u64ad\u653e\u91cf"},style,1,1,currentComposer)
-            else Spacer(Modifier.weight(1f))
+            Spacer(Modifier.weight(1f))
             Spacer(Modifier.width(8.dp))
             ui.text((stats["duration"] as? String) ?: "--:--",Modifier.semantics {contentDescription="\u5c01\u9762\u65f6\u957f"},style,1,1,currentComposer)
         }
@@ -216,7 +215,7 @@ private fun Cover(ui: SaltNativeUi, token: String, platform: AccountPlatform, mo
 // Salt's 48px search asset has a 3px outline, equivalent to 1.25dp in its 20dp toolbar slot.
 private const val BUTTON_ICON_STROKE = 1.25f
 
-private enum class HeaderGlyph { SEARCH, ACCOUNT, PLAY, SORT, REFRESH, LAYOUT, BACK, CLOSE, DISCOVER, FAVORITES, SUBSCRIPTIONS }
+private enum class HeaderGlyph { SEARCH, ACCOUNT, PLAY, SORT, REFRESH, LAYOUT, BACK, CLOSE, DISCOVER, FAVORITES, SUBSCRIPTIONS, IMPORT }
 
 @Composable
 private fun HeaderIcon(ui: SaltNativeUi, label: String, glyph: HeaderGlyph, active: Boolean? = null, click: () -> Unit) {
@@ -288,6 +287,12 @@ private fun HeaderGlyphContent(ui: SaltNativeUi, label: String, glyph: HeaderGly
             val bookmark=PathParser().parsePathString("M 5 3 L 15 3 L 15 18 L 10 14 L 5 18 Z").toPath()
             scale(size.width/20f,size.height/20f,Offset.Zero) {drawPath(bookmark,color,style=Stroke(BUTTON_ICON_STROKE))}
         }
+        HeaderGlyph.IMPORT -> {
+            drawLine(color,Offset(size.width*0.5f,size.height*0.12f),Offset(size.width*0.5f,size.height*0.62f),line)
+            drawLine(color,Offset(size.width*0.26f,size.height*0.38f),Offset(size.width*0.5f,size.height*0.62f),line)
+            drawLine(color,Offset(size.width*0.74f,size.height*0.38f),Offset(size.width*0.5f,size.height*0.62f),line)
+            drawLine(color,Offset(size.width*0.12f,size.height*0.88f),Offset(size.width*0.88f,size.height*0.88f),line)
+        }
         }
     } }
     ui.canvas(Modifier.size(20.dp).semantics {contentDescription=label+"\u56fe\u6807"}, draw, currentComposer)
@@ -316,7 +321,6 @@ private fun sortVector(sort: Catalog.Sort) = when(sort) {
     Catalog.Sort.TITLE -> "M 4 7 L 4 4 L 20 4 L 20 7 M 12 4 L 12 20 M 8 20 L 16 20"
     Catalog.Sort.ARTIST -> "M 16 7 A 4 4 0 1 1 8 7 A 4 4 0 1 1 16 7 M 4 21 L 4 19 A 8 6 0 0 1 20 19 L 20 21"
     Catalog.Sort.DURATION -> "M 21 12 A 9 9 0 1 1 3 12 A 9 9 0 1 1 21 12 M 12 6 L 12 12 L 16 15"
-    Catalog.Sort.PLAY_COUNT -> "M 4 20 L 4 13 M 10 20 L 10 9 M 16 20 L 16 4 M 3 21 L 21 21"
 }
 
 @Composable
@@ -338,7 +342,7 @@ private fun AccountHeader(ui: SaltNativeUi, platform: AccountPlatform, login: Ac
         else Spacer(Modifier.weight(1f))
         if(!memory.searching || !narrow) {
             listOf(Triple(Catalog.View.DISCOVER,"\u53d1\u73b0",HeaderGlyph.DISCOVER),
-                Triple(Catalog.View.MINE,if(platform==AccountPlatform.APPLEMUSIC) "专辑" else "\u6536\u85cf",HeaderGlyph.FAVORITES),Triple(Catalog.View.SAVED,if(platform==AccountPlatform.APPLEMUSIC) "歌单" else "\u8ba2\u9605",HeaderGlyph.SUBSCRIPTIONS)).forEach { (destination,label,glyph) ->
+                Triple(Catalog.View.MINE,"\u6211\u7684\u6b4c\u5355",HeaderGlyph.FAVORITES),Triple(Catalog.View.SAVED,"\u8ba2\u9605\u6b4c\u5355",HeaderGlyph.SUBSCRIPTIONS)).forEach { (destination,label,glyph) ->
                 HeaderIcon(ui,label,glyph,memory.view==destination) {
                     action {ui.desk().browse(platform,destination);memory.view=destination;memory.localSearch=false;memory.localText=""}
                 }
@@ -350,7 +354,8 @@ private fun AccountHeader(ui: SaltNativeUi, platform: AccountPlatform, login: Ac
                 action {ui.desk().reload()}
             }
         }
-        val searchLabel = "\u641c\u7d22" + if(platform == AccountPlatform.BILIBILI) "B\u7ad9" else platform.label()
+        if(enabled) HeaderIcon(ui,"\u5bfc\u5165\u5916\u90e8\u6b4c\u5355",HeaderGlyph.IMPORT) {memory.importOpen=true}
+        val searchLabel = "\u641c\u7d22" + platform.label()
         SearchControl(ui,memory.searchField,memory.searching,{memory.searching=it},label=searchLabel) { keyword ->
             action {ui.desk().search(platform,keyword);memory.view=Catalog.View.SEARCH;memory.localSearch=false;memory.localText=""}
         }
@@ -367,9 +372,11 @@ private fun AccountHeader(ui: SaltNativeUi, platform: AccountPlatform, login: Ac
                 Column(Modifier.width(200.dp).background(Color(palette.pageBackground().toULong()).copy(alpha = 1f), palette.shape())
                     .border(1.dp, Color(palette.secondary().toULong()).copy(alpha = 0.3f), palette.shape()).padding(8.dp)) {
                     val nickname = login.profile().name()
-                    if (nickname.isNotEmpty()) NativeText(ui, nickname, modifier = Modifier.padding(8.dp))
+                    val vip = login.profile().vipType()
+                    val badge = when(vip) { 2 -> " \u00b7 \u8d85\u7ea7\u4f1a\u5458"; 1 -> " \u00b7 \u7eff\u94bb"; else -> "" }
+                    if (nickname.isNotEmpty()) NativeText(ui, nickname + badge, modifier = Modifier.padding(8.dp))
                     NativeRow(ui, "\u5207\u6362\u8d26\u6237", click = { menu = false; action { ui.desk().action(platform, NativeDesk.Action.SWITCH_ACCOUNT) } }) { AccountMenuIcon(ui,false) }
-                    if(platform==AccountPlatform.NETEASE || platform==AccountPlatform.QQMUSIC) NativeRow(ui,"填写 Cookie 登录",click={menu=false;memory.cookieLogin=true})
+                    NativeRow(ui,"填写 Cookie 登录",click={menu=false;memory.cookieLogin=true})
                     NativeRow(ui, "\u9000\u51fa\u767b\u5f55", click = { menu = false; action { ui.desk().action(platform, NativeDesk.Action.LOGOUT) } }) { AccountMenuIcon(ui,true) }
                 }
             }
@@ -449,8 +456,7 @@ private fun CookieLoginForm(ui: SaltNativeUi,platform: AccountPlatform,close: ()
     }
     Column(Modifier.fillMaxWidth().padding(8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
         NativeText(ui,"填写 Cookie 登录 · "+platform.label(),heading=true)
-        NativeText(ui,if(platform==AccountPlatform.NETEASE) "粘贴网易云已登录页面的 Cookie（包含 MUSIC_U）。"
-            else "粘贴 QQ 音乐已登录页面的 Cookie（包含音乐密钥和 uin）。",true)
+        NativeText(ui,"粘贴 QQ 音乐已登录页面的 Cookie（包含音乐密钥和 uin）。",true)
         BasicTextField(value=cookie,onValueChange={
             if(it.length<=io.github.yghfv.saltneri.plugin.auth.CookieLogin.MAX_LENGTH && it.all {c->c.code in 32..126}) {cookie=it;message=""}
             else message="请粘贴 Cookie 请求头，长度最多 8192 字符。"
@@ -468,8 +474,41 @@ private fun CookieLoginForm(ui: SaltNativeUi,platform: AccountPlatform,close: ()
     }
 }
 
+@Composable
+private fun ImportPlaylistForm(ui: SaltNativeUi, close: () -> Unit) {
+    var text by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf("") }
+    val palette=ui.palette(currentComposer)
+    val focus=remember {FocusRequester()}
+    LaunchedEffect(focus) {focus.requestFocus()}
+    DisposableEffect(ui) {onDispose {text=""}}
+    val submit={
+        val value=text.trim()
+        if(value.isEmpty()) message="请粘贴 QQ 音乐歌单链接或歌单 ID。"
+        else try {ui.desk().importPlaylist(value);close()}
+        catch(error: Exception) {message=error.message ?: "无法识别这个歌单链接，请检查后重试。"}
+    }
+    Column(Modifier.fillMaxWidth().padding(8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+        NativeText(ui,"导入外部 QQ 音乐歌单",heading=true)
+        NativeText(ui,"粘贴歌单链接（y.qq.com/n/ryqq/playlist/… 或 taoge.html?id=…），也可以直接输入歌单 ID。",true)
+        BasicTextField(value=text,onValueChange={
+            if(it.length<=2048) {text=it;message=""}
+        },modifier=Modifier.fillMaxWidth().heightIn(min=44.dp).border(1.dp,Color(palette.secondary().toULong()).copy(alpha=0.35f),palette.shape())
+            .padding(10.dp).focusRequester(focus).semantics {contentDescription="外部歌单链接输入"},
+            textStyle=palette.main().copy(color=Color(palette.text().toULong())),singleLine=true,
+            keyboardOptions=KeyboardOptions(imeAction=ImeAction.Done),
+            keyboardActions=KeyboardActions(onDone={submit()}),
+            cursorBrush=SolidColor(Color(palette.accent().toULong())),
+            decorationBox={field->Box {if(text.isEmpty())NativeText(ui,"https://y.qq.com/n/ryqq/playlist/...",true);field()}})
+        if(message.isNotEmpty())NativeText(ui,message,true)
+        NativeButtons(ui,listOf(NativeButton("导入歌单",enabled=text.isNotBlank()){submit()},
+            NativeButton("取消"){text="";close()}))
+    }
+}
+
 private class PageMemory(val platform: AccountPlatform, layout: String) {
     var cookieLogin by mutableStateOf(false)
+    var importOpen by mutableStateOf(false)
     var layout by mutableStateOf(ListLayout.valueOf(layout))
     var view by mutableStateOf(Catalog.View.DISCOVER)
     var selectedRow by mutableStateOf("")
@@ -522,9 +561,7 @@ private fun SortMenu(ui: SaltNativeUi, platform: AccountPlatform, selectedSort: 
         HeaderIcon(ui,"\u6392\u5e8f",HeaderGlyph.SORT) { menu=!menu }
         if(menu) Popup(alignment=Alignment.TopEnd,offset=IntOffset(0,offset),onDismissRequest={menu=false},properties=PopupProperties(focusable=true)) {
             Column(Modifier.width(220.dp).background(Color(palette.pageBackground().toULong()).copy(alpha=1f),palette.shape()).padding(8.dp)) {
-                val sorts = if(author) listOf(Catalog.Sort.PLAY_COUNT to "\u64ad\u653e\u91cf",Catalog.Sort.DEFAULT to "\u6700\u65b0",Catalog.Sort.REVERSE to "\u9006\u5411\u6392\u5e8f")
-                    else listOf(Catalog.Sort.DEFAULT to "\u9ed8\u8ba4\u987a\u5e8f",Catalog.Sort.REVERSE to "\u5012\u5e8f",Catalog.Sort.TITLE to "\u6807\u9898",Catalog.Sort.ARTIST to "\u4f5c\u8005",Catalog.Sort.DURATION to "\u65f6\u957f") +
-                        if (platform == AccountPlatform.BILIBILI) listOf(Catalog.Sort.PLAY_COUNT to "\u64ad\u653e\u91cf") else emptyList()
+                val sorts = listOf(Catalog.Sort.DEFAULT to "\u9ed8\u8ba4\u987a\u5e8f",Catalog.Sort.REVERSE to "\u5012\u5e8f",Catalog.Sort.TITLE to "\u6807\u9898",Catalog.Sort.ARTIST to "\u4f5c\u8005",Catalog.Sort.DURATION to "\u65f6\u957f")
                 sorts.forEach { (sort,label) ->
                     Row(Modifier.fillMaxWidth().clip(palette.shape())
                         .background(if(selectedSort==sort.name) Color(palette.background().toULong()) else Color.Transparent)
@@ -558,7 +595,7 @@ private fun LayoutSwitch(ui: SaltNativeUi,memory: PageMemory,action: (() -> Unit
 // The same cell modifiers and cover inset are shared by headers and rows.
 private fun RowScope.primaryCell() = Modifier.weight(1f).padding(start=12.dp,end=8.dp)
 private fun RowScope.middleCell() = Modifier.weight(0.65f).padding(horizontal=8.dp)
-private fun coverWidth(platform: AccountPlatform, mode: CoverMode) = if(mode==CoverMode.FIT && platform==AccountPlatform.BILIBILI) (48f*16f/9f).dp else 48.dp
+private fun coverWidth(platform: AccountPlatform, mode: CoverMode) = 48.dp
 
 @Composable
 private fun TrackStats(ui: SaltNativeUi,row: Map<*,*>,modifier: Modifier=Modifier) {
@@ -598,12 +635,7 @@ private fun CatalogRow(ui: SaltNativeUi,platform: AccountPlatform,row: Map<*,*>,
         .combinedClickable(enabled=row["enabled"]==true,onDoubleClick=if(track) ({action {ui.desk().playRow(token);memory.selectedRow=token}}) else null,onClick=click)
         .padding(vertical=6.dp)
     val author: @Composable () -> Unit = {
-        val label=row["subtitle"] as String
-        if(row["author"]==true && label.isNotBlank()) ui.text(label,
-            Modifier.height(20.dp).clickable {action {ui.desk().author(token);memory.localSearch=false;memory.localText=""}}
-                .semantics {contentDescription="\u4f5c\u8005\u4e3b\u9875"},
-            palette.sub().copy(color=Color(palette.accent().toULong())),1,1,currentComposer)
-        else NativeText(ui,label,true,Modifier.height(20.dp),maxLines=1)
+        NativeText(ui,row["subtitle"] as String,true,Modifier.height(20.dp),maxLines=1)
     }
     Box(Modifier.fillMaxWidth()) {
     if(card) Column(modifier,verticalArrangement=Arrangement.spacedBy(6.dp)) {
@@ -710,9 +742,6 @@ private fun OnlinePage(ui: SaltNativeUi, platform: AccountPlatform) {
                 CatalogTitle(ui,platform,if(author) (catalog?.get("authorName") as? String).orEmpty() else title,
                     if(folder || author) (catalog?.get("totalCount") as? Number)?.toLong() ?: -1 else -1,
                     action,memory,(catalog?.get("sort") as? String) ?: "DEFAULT",catalog?.get("back")==true,folder,catalog?.get("view")=="AUTHOR_VIDEOS",catalog?.get("canPlayAll")==true)
-                if(author) NativeButtons(ui,listOf(
-                    NativeButton("\u89c6\u9891",catalog?.get("view")=="AUTHOR_VIDEOS") {action {ui.desk().authorTab(false)}},
-                    NativeButton("\u5408\u96c6",catalog?.get("view")=="AUTHOR_COLLECTIONS") {action {ui.desk().authorTab(true)}}))
             }
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp).onPointerEvent(PointerEventType.Scroll) {
@@ -722,7 +751,10 @@ private fun OnlinePage(ui: SaltNativeUi, platform: AccountPlatform) {
             if (!enabled) {
                 item { NativeText(ui, "\u539f\u751f\u9875\u9762\u5df2\u505c\u7528\uff0c\u8bf7\u8fd4\u56de\u5e76\u68c0\u67e5\u6a21\u7ec4\u6388\u6743\u3002") }
             } else {
-                if(memory.cookieLogin && (platform==AccountPlatform.NETEASE || platform==AccountPlatform.QQMUSIC)) item {
+                if(memory.importOpen) item {
+                    ImportPlaylistForm(ui){memory.importOpen=false}
+                }
+                if(memory.cookieLogin) item {
                     CookieLoginForm(ui,platform){memory.cookieLogin=false}
                 }
                 if (login?.phase() != AccountLoginController.Phase.LOGGED_IN) item {
@@ -730,10 +762,13 @@ private fun OnlinePage(ui: SaltNativeUi, platform: AccountPlatform) {
                         if (login?.phase()?.name in listOf("CREATING", "WAITING_SCAN", "WAITING_CONFIRMATION", "VERIFICATION_REQUIRED", "WEB_LOGIN", "COOKIE_LOGIN", "EXPIRED", "ERROR")) {
                             NativeText(ui, login?.status() ?: "", modifier = Modifier.padding(8.dp))
                         }
-                        if (platform == AccountPlatform.APPLEMUSIC || platform == AccountPlatform.QQMUSIC || platform == AccountPlatform.NETEASE && login?.phase()?.name in listOf("VERIFICATION_REQUIRED", "ERROR", "EXPIRED")) {
-                            NativeRow(ui, "\u5b98\u65b9\u7f51\u9875\u767b\u5f55", click = { action { ui.desk().action(platform, NativeDesk.Action.WEB_LOGIN) } })
+                        NativeButtons(ui, listOf(
+                            NativeButton("QQ 扫码") { action { ui.desk().action(platform, NativeDesk.Action.LOGIN) } },
+                            NativeButton("\u5fae\u4fe1\u626b\u7801") { action { ui.desk().action(platform, NativeDesk.Action.WX_LOGIN) } }))
+                        if (true) {
+                            NativeRow(ui, "\u81ea\u52a8\u6293\u53d6 Cookie\uff08\u5b98\u65b9\u767b\u5f55\uff09", click = { action { ui.desk().action(platform, NativeDesk.Action.AUTO_COOKIE) } })
                         }
-                        if(!memory.cookieLogin && (platform==AccountPlatform.NETEASE || platform==AccountPlatform.QQMUSIC)) NativeRow(ui,"填写 Cookie 登录（临时方式）",click={
+                        if(!memory.cookieLogin) NativeRow(ui,"填写 Cookie 登录（临时方式）",click={
                             action {ui.desk().action(platform,NativeDesk.Action.CANCEL_LOGIN)}
                             memory.cookieLogin=true
                         })
@@ -757,14 +792,6 @@ private fun OnlinePage(ui: SaltNativeUi, platform: AccountPlatform) {
                         }
                     }
                 }
-                if(platform==AccountPlatform.APPLEMUSIC) item {NativeText(ui,NativeDesk.APPLE_PLAYBACK_INFO,modifier=Modifier.padding(8.dp))}
-                if(platform==AccountPlatform.BILIBILI && catalog?.get("view") in listOf("DISCOVER","MUSIC_HOT","MUSIC_ORIGINAL")) item {
-                    NativeButtons(ui, listOf(Catalog.View.DISCOVER to "\u70ed\u95e8\u89c6\u9891",Catalog.View.MUSIC_HOT to "\u97f3\u4e50\u70ed\u95e8\u699c",Catalog.View.MUSIC_ORIGINAL to "\u539f\u521b\u699c").map { (destination,label) ->
-                        NativeButton(label, catalog?.get("view")==destination.name) {
-                            action {ui.desk().browse(platform,destination);memory.view=Catalog.View.DISCOVER}
-                        }
-                    })
-                }
                 if(platform==AccountPlatform.QQMUSIC && catalog?.get("view") in listOf("DISCOVER","DAILY","PERSONAL_RADIO")) item {
                     NativeButtons(ui, listOf(Catalog.View.DISCOVER to "推荐歌单",Catalog.View.DAILY to "每日推荐",Catalog.View.PERSONAL_RADIO to "猜你喜欢").map { (destination,label) ->
                         NativeButton(label,catalog?.get("view")==destination.name) {
@@ -772,19 +799,10 @@ private fun OnlinePage(ui: SaltNativeUi, platform: AccountPlatform) {
                         }
                     })
                 }
-                if(platform==AccountPlatform.NETEASE && catalog?.get("view") in listOf("DISCOVER","DAILY","PERSONAL_RADIO","PERSONAL_PLAYLISTS","NEW_SONGS")) item {
-                    val tabs = listOf(Catalog.View.DISCOVER to "推荐歌单",Catalog.View.DAILY to "每日推荐",
-                        Catalog.View.PERSONAL_RADIO to "音乐漫游",Catalog.View.PERSONAL_PLAYLISTS to "私人歌单",Catalog.View.NEW_SONGS to "推荐新歌").map { (destination,label) ->
-                        NativeButton(label,catalog?.get("view")==destination.name) {
-                            action {ui.desk().browse(platform,destination);memory.view=Catalog.View.DISCOVER}
-                        }
-                    }
-                    (if(narrow) tabs.chunked(3) else listOf(tabs)).forEach { NativeButtons(ui,it) }
-                }
                 if(!rows.isNullOrEmpty() && rows.first().let {(it as? Map<*,*>)?.get("kind")=="TRACK"} && columns==1 && memory.layout==ListLayout.SINGLE) item {
                     Row(Modifier.fillMaxWidth()) {
                         Spacer(Modifier.width(coverWidth(platform,coverMode)))
-                        NativeText(ui,if(platform==AccountPlatform.BILIBILI) "\u89c6\u9891 / \u4f5c\u8005" else "\u6b4c\u66f2 / \u4f5c\u8005",true,primaryCell())
+                        NativeText(ui,"\u6b4c\u66f2 / \u4f5c\u8005",true,primaryCell())
                         if(!narrow && middleLabel.isNotEmpty()) NativeText(ui,middleLabel,true,middleCell())
                         Column(Modifier.width(80.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
                             NativeText(ui,"\u64ad\u653e\u91cf",true)

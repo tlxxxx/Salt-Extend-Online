@@ -49,20 +49,20 @@ def validate(path, experimental):
             raise ValueError("Passive artifact requests permissions")
         configs = json.loads(archive.read("classes/preference_config.json"))
         buttons = [pref["on_click"] for config in configs["configs"] for pref in config["preferences"] if pref["type"] == "button"]
-        expected = ["openSidebarSettings", "openAutoSourceSettings", "openQualitySettings", "openProxySettings", "openHomeSettings", "clearCache", "showStatus", "exportLogs"] if experimental else ["showStatus"]
+        expected = ["openSidebarSettings", "openQualitySettings", "openProxySettings", "openHomeSettings", "clearCache", "showStatus", "exportLogs"] if experimental else ["showStatus"]
         if buttons != ["io.github.yghfv.saltneri.plugin." + entry_class + "." + method for method in expected]:
             raise ValueError("Wrong opt-in action configuration")
         if experimental:
             main = {p.get("key"): p for c in configs["configs"] for p in c["preferences"] if "key" in p}
-            if set(main) != {"cache.limitMiB", "cover.mode", "catalog.pageLimit"} or len(configs["configs"]) != 1 or len(configs["configs"][0]["preferences"]) != 11:
+            if set(main) != {"cache.limitMiB", "cover.mode", "catalog.pageLimit"} or len(configs["configs"]) != 1 or len(configs["configs"][0]["preferences"]) != 10:
                 raise ValueError("Unexpected condensed settings menu")
             pages = json.loads(archive.read("classes/settings-pages.json"))
             expected_pages = {
                 "sidebar": {"ui.sidebarOptimization", "ui.hiddenSidebar", "ui.hideSidebarToggle"},
-                "auto-source": {"netease.autoSourceSwitch", "qqmusic.autoSourceSwitch", "kugou.autoSourceSwitch", "applemusic.autoSourceSwitch"},
-                "quality": {"bili.quality", "netease.quality", "qqmusic.quality", "kugou.quality", "video.resolution"},
-                "home": {"ui.home", "bili.home", "netease.home", "qqmusic.home", "applemusic.home", "kugou.home"},
-                "proxy": {"bili.proxy", "netease.proxy", "qqmusic.proxy", "applemusic.proxy", "kugou.proxy"},
+                "auto-source": set(),
+                "quality": {"qqmusic.quality", "cache.limitMiB"},
+                "home": {"ui.home", "qqmusic.home"},
+                "proxy": {"qqmusic.proxy"},
             }
             if set(pages) != set(expected_pages):
                 raise ValueError("Missing secondary settings pages")
@@ -71,30 +71,23 @@ def validate(path, experimental):
                     raise ValueError("Secondary settings keys mismatch: " + page)
             prefs = dict(main)
             prefs.update({p["key"]: p for items in pages.values() for p in items if "key" in p})
-            if prefs["video.resolution"]["entry_values"] != ["2160", "1440", "1080", "720", "480", "360"] or prefs["video.resolution"]["default_value"] != "1080":
-                raise ValueError("Wrong preferred video resolution options")
             for key in expected_pages["proxy"]:
                 if prefs[key]["entry_values"] != ["direct", "system"] or prefs[key]["default_value"] != "direct":
                     raise ValueError("Source proxy routing must default to direct")
-            if any(prefs[key]["type"] != "switch" or prefs[key]["default_value"] is not False for key in ("netease.autoSourceSwitch", "qqmusic.autoSourceSwitch", "kugou.autoSourceSwitch", "applemusic.autoSourceSwitch", "ui.hideSidebarToggle", "ui.sidebarOptimization")):
-                raise ValueError("Automatic source switching and toggle hiding must be opt-in")
+            if prefs["ui.hideSidebarToggle"]["default_value"] is not False or prefs["ui.sidebarOptimization"]["default_value"] is not False:
+                raise ValueError("Sidebar toggles must be opt-in")
             if prefs["ui.hiddenSidebar"]["default_value"] is not False:
                 raise ValueError("Sidebar hiding must be opt-in")
-            if prefs["ui.home"]["entry_values"] != ["restore", "Track", "BILIBILI", "NETEASE", "QQMUSIC", "APPLEMUSIC", "KUGOU"] or prefs["ui.home"]["default_value"] != "restore":
+            if prefs["ui.home"]["entry_values"] != ["restore", "Track", "QQMUSIC"] or prefs["ui.home"]["default_value"] != "restore":
                 raise ValueError("Wrong Salt startup home options")
-            for key in ("bili.home", "netease.home", "qqmusic.home", "applemusic.home", "kugou.home"):
-                if prefs[key]["entry_values"] != ["DISCOVER", "MINE", "SAVED"] or prefs[key]["default_value"] != "DISCOVER":
-                    raise ValueError("Wrong platform startup home options")
+            if prefs["qqmusic.home"]["entry_values"] != ["DISCOVER", "MINE", "SAVED"] or prefs["qqmusic.home"]["default_value"] != "DISCOVER":
+                raise ValueError("Wrong QQ Music startup home options")
             if prefs["ui.sidebarOptimization"]["type"] != "switch" or prefs["ui.sidebarOptimization"]["default_value"] is not False:
                 raise ValueError("Sidebar optimization must be opt-in")
             if prefs["cover.mode"]["entry_values"] != ["fit", "center", "left", "right"] or prefs["cover.mode"]["default_value"] != "fit":
                 raise ValueError("Wrong cover presentation options/default")
             if prefs["catalog.pageLimit"]["entry_values"] != ["20", "30", "50", "60", "100", "0"] or prefs["catalog.pageLimit"]["default_value"] != "30":
                 raise ValueError("Wrong catalog page limits/default")
-            if prefs["bili.quality"]["entry_values"] != ["dolby", "hires", "lossless", "high", "medium", "low"]:
-                raise ValueError("Wrong Bilibili quality order")
-            if prefs["netease.quality"]["entry_values"] != ["standard", "higher", "exhigh", "lossless", "hires", "jyeffect", "sky", "jymaster"] or prefs["netease.quality"]["default_value"] != "standard":
-                raise ValueError("Wrong NetEase quality options")
             if prefs["qqmusic.quality"]["entry_values"] != ["standard", "higher", "exhigh", "lossless", "hires", "atmos51", "atmos71", "dolby", "dtsx", "master"] or prefs["qqmusic.quality"]["default_value"] != "standard":
                 raise ValueError("Wrong QQ Music quality options")
             if prefs["cache.limitMiB"]["entry_values"] != ["0", "512", "1024", "2048", "4096", "8192"] or prefs["cache.limitMiB"]["default_value"] != "2048":
@@ -111,22 +104,17 @@ def validate(path, experimental):
             raise ValueError("Missing native UI fingerprints")
         if "classes/io/github/yghfv/saltneri/plugin/ui/SaltNativeContent.class" not in names:
             raise ValueError("Missing compiled native Compose content")
-        if "classes/auth/netease-web-login.ps1" not in names:
-            raise ValueError("Missing official NetEase web-login helper")
         for required in ("auth/NativeWindowsLogin", "auth/WindowsEdgeDiscovery", "auth/WindowsEdgeProcess",
                          "auth/WindowsEdgeWebLogin", "auth/WindowsNativeDpapi", "host/PlaybackCoverRefresh",
                          "host/SavedTrackSession"):
             if "classes/io/github/yghfv/saltneri/plugin/" + required + ".class" not in names:
                 raise ValueError("Missing native login/artwork implementation: " + required)
-        if any(name.startswith("classes/applemusic/") or name.endswith("/AppleMusicPlayback.class") for name in names):
-            raise ValueError("Removed Apple Music external playback controller bundled")
-        for required in ("classes/musickit/pcm.js",
-                         "classes/io/github/yghfv/saltneri/plugin/applemusic/AppleMusicPcmSource.class",
-                         "classes/io/github/yghfv/saltneri/plugin/auth/WindowsMusicKitDecoder.class"):
-            if required not in names:
-                raise ValueError("Missing Apple Music native PCM playback: " + required)
-        for required in ("ui/SettingsCatalog", "library/MusicAutoSourceResolver",
-                         "library/PlatformPlaylistController", "library/PlatformPlaylistGateway"):
+        if any(name.startswith("classes/applemusic/") or name.startswith("classes/bilibili/")
+               or name.startswith("classes/netease/") or name.startswith("classes/kugou/")
+               or name.startswith("classes/video/") or name.startswith("classes/musickit/") for name in names):
+            raise ValueError("Removed platform implementation bundled")
+        for required in ("ui/SettingsCatalog", "qqmusic/QqMusicHttp", "qqmusic/QqMusicClient",
+                         "library/QqMusicCatalog", "library/PlatformPlaylistController", "library/PlatformPlaylistGateway"):
             if "classes/io/github/yghfv/saltneri/plugin/" + required + ".class" not in names:
                 raise ValueError("Missing secondary settings/platform playlists: " + required)
         extension = "io.github.yghfv.saltneri.plugin.OnlineLyricsExtension"
@@ -136,7 +124,7 @@ def validate(path, experimental):
             raise ValueError("Missing lyric extension class")
         if any("LibraryPage" in name or "LoginQrPage" in name for name in names):
             raise ValueError("Obsolete browser server bundled")
-        for license_name in ("LICENSE", "THIRD_PARTY_NOTICES.md", "QR-Code-generator-MIT.txt", "Kotlin-Compose-Apache-2.0.txt", "Simple-Icons-CC0.txt", "Mygo-Qyin-AGPL-3.0.txt", "Go-DES-BSD-3-Clause.txt", "MineRadio-GPL-3.0.txt"):
+        for license_name in ("LICENSE", "THIRD_PARTY_NOTICES.md", "QR-Code-generator-MIT.txt", "Kotlin-Compose-Apache-2.0.txt", "Simple-Icons-CC0.txt", "Mygo-Qyin-AGPL-3.0.txt", "Go-DES-BSD-3-Clause.txt"):
             if "classes/META-INF/licenses/" + license_name not in names:
                 raise ValueError("Missing license: " + license_name)
         print(f"PASS: {'experimental' if experimental else 'passive'} artifact isolation/configuration; {len(names)} entries / {path.stat().st_size} bytes")

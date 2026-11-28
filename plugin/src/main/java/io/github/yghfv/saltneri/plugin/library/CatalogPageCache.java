@@ -8,7 +8,7 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import static io.github.yghfv.saltneri.plugin.library.Catalog.*;
 
-/** Short-lived metadata only; no media leases or persistent account catalog. */
+/** Short-lived QQ metadata cache; no media leases or persistent account catalog. */
 final class CatalogPageCache {
     static final int LIMIT = 32;
     private record Cached(Page page, Instant until) { }
@@ -18,17 +18,9 @@ final class CatalogPageCache {
     private final LinkedHashMap<Query,Full> complete=new LinkedHashMap<>(4,0.75f,true);
     private AccountCredentials account;
     private long revision;
-    final BiliDiscovery.Cache discovery;
-    final CatalogHttp.SessionCache sessions=new CatalogHttp.SessionCache();
     final QqMusicCatalog.Recommendations qqRecommendations=new QqMusicCatalog.Recommendations();
-    final NeteaseRecommendations netRecommendations=new NeteaseRecommendations();
-    final KugouCatalog.Cache kugouCache=new KugouCatalog.Cache();
-    final io.github.yghfv.saltneri.plugin.applemusic.AppleMusicHttp appleHttp;
-    CatalogPageCache(Clock clock) {
-        this.clock = clock; discovery = new BiliDiscovery.Cache(clock);
-        appleHttp=new io.github.yghfv.saltneri.plugin.applemusic.AppleMusicHttp(io.github.yghfv.saltneri.plugin.net.PinnedHttpsConnection::new,clock);
-    }
-    synchronized void clear() { revision++; pages.clear(); complete.clear(); account = null; discovery.clear(); sessions.clear(); qqRecommendations.clear(); netRecommendations.clear(); kugouCache.clear(); }
+    CatalogPageCache(Clock clock) { this.clock = clock; }
+    synchronized void clear() { revision++; pages.clear(); complete.clear(); account = null; qqRecommendations.clear(); }
     @FunctionalInterface interface FullLoader { CatalogClient.CollectionContents load() throws Exception; }
     CatalogClient.CollectionContents all(AccountCredentials owner,Query query,RequestScope request,FullLoader loader) throws Exception {
         long captured;

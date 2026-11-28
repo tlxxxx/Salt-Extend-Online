@@ -1,7 +1,6 @@
 package io.github.yghfv.saltneri.plugin.host;
 
 import io.github.yghfv.saltneri.plugin.net.RequestScope;
-import io.github.yghfv.saltneri.plugin.netease.NeteaseLyricsText;
 import java.io.IOException;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -49,7 +48,7 @@ public final class OnlineLyrics {
                 if(hit!=null) return valid()?hit.text():null;
                 try(RequestScope scope=new RequestScope(this::valid,6000)) {
                     request=scope; scope.check(); String text=source.load(scope); scope.check();
-                    if(text!=null && (text.length()>NeteaseLyricsText.MAX_CHARS || text.isBlank())) text=null;
+                    if(text!=null && (text.length()>400_000 || text.isBlank())) text=null;
                     synchronized(CACHE) {
                         if(closed) return null;
                         CACHE.put(this,new Result(text));

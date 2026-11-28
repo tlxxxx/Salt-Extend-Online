@@ -9,12 +9,10 @@ import java.util.*;
 /** Explicit pasted Cookie header only; never reads a browser, file or global cookie jar. */
 public final class CookieLogin {
     public static final int MAX_LENGTH=8192;
-    private static final Set<String> NET_NAMES=Set.of("MUSIC_U","MUSIC_A","__csrf","NMTID","__remember_me",
-            "os","osver","appver","deviceId","WNMCID","WEVNSM");
     private CookieLogin() {}
     public static List<ScopedCookies.Entry> parse(AccountPlatform platform,String input,Clock clock) throws IOException {
-        if(platform!=AccountPlatform.NETEASE && platform!=AccountPlatform.QQMUSIC)throw new IllegalArgumentException("Cookie login unavailable");
-        var stage=platform==AccountPlatform.NETEASE?AuthFailure.Stage.NET_COOKIE:AuthFailure.Stage.QQ_COOKIE;
+        if(platform!=AccountPlatform.QQMUSIC)throw new IllegalArgumentException("Cookie login unavailable");
+        var stage=AuthFailure.Stage.QQ_COOKIE;
         if(input==null || input.length()>MAX_LENGTH || input.chars().anyMatch(c->c<32 || c>126))throw AuthFailure.of(stage,AuthFailure.Reason.COOKIE);
         String text=input.strip();
         if(text.regionMatches(true,0,"Cookie:",0,7))text=text.substring(7).strip();
@@ -27,16 +25,6 @@ public final class CookieLogin {
             if(!name.matches("[!#$%&'*+.^_`|~a-zA-Z0-9-]{1,128}") || value.length()>4096
                     || value.chars().anyMatch(c->c<33 || c>126 || c==',' || c=='"' || c=='\\')
                     || values.putIfAbsent(name,value)!=null)throw AuthFailure.of(stage,AuthFailure.Reason.COOKIE);
-        }
-        if(platform==AccountPlatform.NETEASE) {
-            if(values.getOrDefault("MUSIC_U","").isBlank())throw AuthFailure.of(stage,AuthFailure.Reason.CREDENTIAL);
-            var jar=new ScopedCookies(platform,clock);
-            try {
-                for(var entry:values.entrySet()) if(NET_NAMES.contains(entry.getKey()) && !entry.getValue().isEmpty())
-                    jar.accept(URI.create("https://music.163.com/"),List.of(entry.getKey()+"="+entry.getValue()+"; Domain=music.163.com; Path=/; Secure; Max-Age=2592000"));
-                return jar.snapshot();
-            } catch(IOException invalid) {throw AuthFailure.of(stage,AuthFailure.Reason.COOKIE);}
-            finally {jar.clear();}
         }
         // MusicOne supports authst and API loginType as well as official web cookie aliases.
         if(!values.containsKey("qqmusic_key") && !values.containsKey("qm_keyst") && !values.containsKey("musickey")

@@ -1,7 +1,7 @@
 {
   "configs": [
     {
-      "title": "Salt Extend Online · 设置",
+      "title": "Salt Extend Online · QQ 音乐",
       "config": "config.json",
       "preferences": [
         {
@@ -13,29 +13,22 @@
         },
         {
           "type": "button",
-          "title": "自动换源",
-          "summary": "网易云、QQ 音乐、酷狗音乐和 Apple Music 的备用音源设置。",
-          "arrow_type": "arrow",
-          "on_click": "io.github.yghfv.saltneri.plugin.ExperimentalPlugin.openAutoSourceSettings"
-        },
-        {
-          "type": "button",
           "title": "音质",
-          "summary": "设置各平台的播放音质。",
+          "summary": "设置 QQ 音乐播放音质。",
           "arrow_type": "arrow",
           "on_click": "io.github.yghfv.saltneri.plugin.ExperimentalPlugin.openQualitySettings"
         },
         {
           "type": "button",
           "title": "代理设置",
-          "summary": "各源默认直连，可分别选择使用系统代理。",
+          "summary": "QQ 音乐默认直连，可选择使用系统代理。",
           "arrow_type": "arrow",
           "on_click": "io.github.yghfv.saltneri.plugin.ExperimentalPlugin.openProxySettings"
         },
         {
           "type": "button",
           "title": "默认栏目",
-          "summary": "设置 Salt 启动首页和各平台默认栏目。",
+          "summary": "设置 Salt 启动首页和 QQ 音乐默认栏目。",
           "arrow_type": "arrow",
           "on_click": "io.github.yghfv.saltneri.plugin.ExperimentalPlugin.openHomeSettings"
         },
@@ -43,71 +36,33 @@
           "key": "cover.mode",
           "type": "list",
           "title": "封面裁切",
-          "summary": "默认保持原比例。列表即时生效；播放封面在下次打开曲目时生效，不改源图片。",
-          "entries": [
-            "保持比例（默认）",
-            "居中裁切",
-            "靠左裁切",
-            "靠右裁切"
-          ],
-          "entry_values": [
-            "fit",
-            "center",
-            "left",
-            "right"
-          ],
+          "summary": "默认保持原比例。列表即时生效；播放封面在下次打开曲目时生效。",
+          "entries": ["保持比例（默认）", "居中裁切", "靠左裁切", "靠右裁切"],
+          "entry_values": ["fit", "center", "left", "right"],
           "default_value": "fit"
         },
         {
           "key": "catalog.pageLimit",
           "type": "list",
           "title": "单页上限",
-          "summary": "Bilibili、网易云与 QQ 音乐共用，默认 30。无上限先显示前 30 项，向下滚动时继续加载；搜索、排序和全部播放仍覆盖完整合集。修改后当前列表回到开头，保留搜索与排序。",
-          "entries": [
-            "20",
-            "30（默认）",
-            "50",
-            "60",
-            "100",
-            "无上限"
-          ],
-          "entry_values": [
-            "20",
-            "30",
-            "50",
-            "60",
-            "100",
-            "0"
-          ],
+          "summary": "QQ 音乐列表默认 30；滚动继续加载，搜索、排序和全部播放覆盖完整合集。",
+          "entries": ["20", "30（默认）", "50", "60", "100", "无上限"],
+          "entry_values": ["20", "30", "50", "60", "100", "0"],
           "default_value": "30"
         },
         {
           "key": "cache.limitMiB",
           "type": "list",
-          "title": "音频／视频各自缓存上限",
-          "summary": "默认每类 2 GB，音频与视频分别使用此上限，超限淘汰最久未用的分段。视频模式预缓存当前视频及实际队列后三首；不修改 Salt 自身缓冲。",
-          "entries": [
-            "不缓存",
-            "512 MB",
-            "1 GB",
-            "2 GB（默认）",
-            "4 GB",
-            "8 GB"
-          ],
-          "entry_values": [
-            "0",
-            "512",
-            "1024",
-            "2048",
-            "4096",
-            "8192"
-          ],
+          "title": "音频缓存上限",
+          "summary": "默认 2 GB，超限淘汰最久未用的分段；不修改 Salt 自身缓冲。",
+          "entries": ["不缓存", "512 MB", "1 GB", "2 GB（默认）", "4 GB", "8 GB"],
+          "entry_values": ["0", "512", "1024", "2048", "4096", "8192"],
           "default_value": "2048"
         },
         {
           "type": "button",
-          "title": "清理音频与视频缓存",
-          "summary": "只清除本插件缓存，后续按需重新获取；不删除账号、队列或本地音乐。",
+          "title": "清理音频缓存",
+          "summary": "只清除本插件缓存，不删除账号、队列或本地音乐。",
           "arrow_type": "none",
           "on_click": "io.github.yghfv.saltneri.plugin.ExperimentalPlugin.clearCache"
         },
@@ -121,7 +76,7 @@
         {
           "type": "button",
           "title": "导出诊断日志",
-          "summary": "保存到用户目录下的 Downloads\\Salt-Extend-Diagnostics。保留异常类型、调用栈和线程状态；Cookie、账户资料及未知正文替换为 qqcookie 等固定标记，过滤私密数据。",
+          "summary": "保存到 Downloads\\Salt-Extend-Diagnostics；Cookie、账户资料及未知正文替换为固定标记。",
           "arrow_type": "none",
           "on_click": "io.github.yghfv.saltneri.plugin.ExperimentalPlugin.exportLogs"
         }

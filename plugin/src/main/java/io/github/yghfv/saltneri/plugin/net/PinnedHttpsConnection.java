@@ -45,52 +45,6 @@ public final class PinnedHttpsConnection extends HttpURLConnection {
     private final int targetPort;
     private final Proxy proxy;
 
-    /** Keep API TLS strict; only the explicit Kugou media policy can open an original HTTP audio URL. */
-    public static PinnedHttpsConnection kugouMedia(URI target) throws IOException {
-        if ("https".equalsIgnoreCase(target.getScheme())) return new PinnedHttpsConnection(target);
-        try { io.github.yghfv.saltneri.plugin.transport.MediaLease.requireTarget(
-                io.github.yghfv.saltneri.plugin.transport.MediaLease.Platform.KUGOU, target); }
-        catch (IllegalArgumentException | NullPointerException rejected) { throw new IOException("Invalid Kugou media target"); }
-        return new PinnedHttpsConnection(target, InetAddress::getAllByName, plainSockets(), true, SourceProxySettings.proxy(target));
-    }
-
-    /** POST is deliberately unavailable to media pull requests or arbitrary targets. */
-    public static PinnedHttpsConnection neteaseFormPost(URI target, byte[] form) throws IOException {
-        if (!"music.163.com".equals(target.getHost()) || !Set.of("/weapi/login/qrcode/unikey",
-                "/weapi/login/qrcode/client/login", "/weapi/w/nuser/account/get").contains(target.getPath())
-                || form.length < 1 || form.length > 32768) throw new IOException("Invalid login POST target or body");
-        PinnedHttpsConnection connection = new PinnedHttpsConnection(target);
-        connection.loginForm(form);
-        return connection;
-    }
-
-    /** Song resolution has its own fixed EAPI endpoint; this never enables arbitrary POST. */
-    public static PinnedHttpsConnection neteaseSongPost(URI target, byte[] form) throws IOException {
-        if (!"interface.music.163.com".equals(target.getHost())
-                || !"/eapi/song/enhance/player/url/v1".equals(target.getPath()) || target.getRawQuery() != null) {
-            throw new IOException("Invalid song POST target");
-        }
-        PinnedHttpsConnection connection = new PinnedHttpsConnection(target);
-        connection.loginForm(form);
-        return connection;
-    }
-    public static PinnedHttpsConnection neteaseCatalogPost(URI target, byte[] form) throws IOException {
-        if (!"music.163.com".equals(target.getHost()) || !Set.of("/weapi/personalized/playlist", "/weapi/user/playlist",
-                "/api/v6/playlist/detail", "/weapi/cloudsearch/get/web", "/weapi/v3/discovery/recommend/songs",
-                "/weapi/v1/discovery/recommend/resource", "/weapi/v1/radio/get", "/weapi/personalized/newsong").contains(target.getPath())) throw new IOException("Invalid catalog POST target");
-        PinnedHttpsConnection connection = new PinnedHttpsConnection(target); connection.loginForm(form); return connection;
-    }
-    public static PinnedHttpsConnection neteaseLyricPost(URI target, byte[] form) throws IOException {
-        if (!"interface.music.163.com".equals(target.getHost()) || !"/eapi/song/lyric/v1".equals(target.getPath())
-                || target.getRawQuery() != null) throw new IOException("Invalid lyric POST target");
-        PinnedHttpsConnection connection = new PinnedHttpsConnection(target); connection.loginForm(form); return connection;
-    }
-    public static PinnedHttpsConnection neteaseVideoPost(URI target,byte[] form) throws IOException {
-        if(!"music.163.com".equals(target.getHost()) || target.getRawQuery()!=null
-                || !"/weapi/song/enhance/play/mv/url".equals(target.getPath()))
-            throw new IOException("Invalid MV POST target");
-        var connection=new PinnedHttpsConnection(target);connection.loginForm(form);return connection;
-    }
     void loginForm(byte[] form) throws IOException {
         if (form.length < 1 || form.length > 32768) throw new IOException("Invalid login POST body");
         for (byte value : form) if (value < 32 || value > 126) throw new IOException("Invalid login POST encoding");
@@ -116,36 +70,6 @@ public final class PinnedHttpsConnection extends HttpURLConnection {
         var connection = new PinnedHttpsConnection(target); connection.loginForm(form); return connection;
     }
 
-    /** Explicit platform playlist writes, restricted to their individual endpoints. */
-    public static PinnedHttpsConnection playlistPost(io.github.yghfv.saltneri.plugin.auth.AccountPlatform platform,
-                                                     URI target,byte[] body) throws IOException {
-        String path=target.getPath();
-        boolean allowed="https".equals(target.getScheme()) && target.getPort()==-1
-                && target.getUserInfo()==null && target.getFragment()==null && switch(platform) {
-            case BILIBILI -> "api.bilibili.com".equals(target.getHost()) && target.getRawQuery()==null
-                    && Set.of("/x/v3/fav/resource/deal","/x/v3/fav/folder/fav","/x/v3/fav/season/fav").contains(path);
-            case NETEASE -> "music.163.com".equals(target.getHost())
-                    && Set.of("/weapi/playlist/manipulate/tracks","/weapi/playlist/subscribe").contains(path)
-                    && (target.getRawQuery()==null || target.getRawQuery().matches("csrf_token=[A-Za-z0-9_-]{0,256}"));
-            case KUGOU -> "music.api.hoilai.cn".equals(target.getHost()) && (path.equals("/playlist/tracks/add") && target.getRawQuery()==null
-                    || path.equals("/playlist/add") && target.getRawQuery()!=null && target.getRawQuery().length()<=4096);
-            case APPLEMUSIC -> "amp-api.music.apple.com".equals(target.getHost())
-                    && (path.matches("/v1/me/library/playlists/p\\.[A-Za-z0-9.-]{1,128}/tracks") && target.getRawQuery()==null
-                    || path.equals("/v1/me/library") && target.getRawQuery()!=null
-                    && target.getRawQuery().matches("ids%5Bplaylists%5D=[A-Za-z0-9.-]{1,128}"));
-            case QQMUSIC -> false; // Existing fixed QQ gateway handles these writes.
-        };
-        if(!allowed || body.length>32768)throw new IOException("Invalid playlist POST");
-        var connection=new PinnedHttpsConnection(target);
-        if(platform==io.github.yghfv.saltneri.plugin.auth.AccountPlatform.BILIBILI
-                || platform==io.github.yghfv.saltneri.plugin.auth.AccountPlatform.NETEASE)connection.loginForm(body);
-        else {
-            if(body.length>0)BoundedJson.object(BoundedJson.parse(body));
-            connection.formBody=body.clone();connection.setRequestMethod("POST");
-            connection.setRequestProperty("Content-Type","application/json; charset=utf-8");
-        }
-        return connection;
-    }
 
     public PinnedHttpsConnection(URI target) throws IOException {
         this(target, InetAddress::getAllByName, tlsSockets(), false, SourceProxySettings.proxy(target));
@@ -159,11 +83,8 @@ public final class PinnedHttpsConnection extends HttpURLConnection {
     }
     PinnedHttpsConnection(URI target, Resolver resolver, Sockets sockets, boolean plainKugou, Proxy proxy) throws IOException {
         super(target.toURL());
-        if (plainKugou) try { io.github.yghfv.saltneri.plugin.transport.MediaLease.requireTarget(
-                io.github.yghfv.saltneri.plugin.transport.MediaLease.Platform.KUGOU, target); }
-        catch (IllegalArgumentException rejected) { throw new IOException("Invalid Kugou media target"); }
-        targetPort = plainKugou ? 80 : 443;
-        if (!(plainKugou ? "http" : "https").equalsIgnoreCase(target.getScheme()) || target.getHost() == null
+        targetPort = 443;
+        if (!"https".equalsIgnoreCase(target.getScheme()) || target.getHost() == null
                 || !target.getHost().matches("[A-Za-z0-9.-]+")
                 || (target.getPort() != -1 && target.getPort() != targetPort)
                 || target.getRawUserInfo() != null || target.getRawFragment() != null) {
@@ -320,8 +241,10 @@ public final class PinnedHttpsConnection extends HttpURLConnection {
         }
         int first = bytes[0] & 255, second = bytes[1] & 255;
         int third = bytes[2] & 255;
+        // 198.18.0.0/15 is the standard fake-IP range for transparent proxies. The host is
+        // still a fixed QQ target and TLS still verifies its DNS name, so this is not an SSRF path.
         return first != 0 && first < 224 && !(first == 100 && second >= 64 && second <= 127)
-                && !(first == 198 && (second == 18 || second == 19 || (second == 51 && third == 100)))
+                && !(first == 198 && second == 51 && third == 100)
                 && !(first == 192 && ((second == 0 && (third == 0 || third == 2)) || (second == 88 && third == 99)))
                 && !(first == 203 && second == 0 && third == 113);
     }

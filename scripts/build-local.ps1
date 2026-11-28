@@ -4,8 +4,6 @@ param(
     [switch]$Experimental,
     [switch]$InteractiveDesktopTests,
     [ValidateRange(1, 3600)][int]$ContractTimeoutSeconds = 300,
-    [string]$BilibiliProbe = '',
-    [string]$NeteaseProbe = '',
     [string]$LoginProbe = ''
 )
 
@@ -52,8 +50,6 @@ if ($LASTEXITCODE -ne 0) { throw 'Local plugin compilation failed.' }
 $configName = if ($Experimental) { 'preference_config_experimental.json' } else { 'preference_config.json' }
 Copy-Item -LiteralPath (Join-Path $root "plugin/src/main/resources/$configName") -Destination (Join-Path $classes 'preference_config.json')
 Copy-Item -LiteralPath (Join-Path $root 'plugin/src/main/resources/host-profiles') -Destination $classes -Recurse
-Copy-Item -LiteralPath (Join-Path $root 'plugin/src/main/resources/auth') -Destination $classes -Recurse
-Copy-Item -LiteralPath (Join-Path $root 'plugin/src/main/resources/musickit') -Destination $classes -Recurse
 Copy-Item -LiteralPath (Join-Path $root 'plugin/src/main/resources/settings-pages.json') -Destination $classes
 $licenseDirectory = Join-Path $classes 'META-INF/licenses'
 New-Item -ItemType Directory -Path $licenseDirectory -Force | Out-Null
@@ -62,7 +58,6 @@ Copy-Item -LiteralPath (Join-Path $root 'LICENSE'), (Join-Path $root 'THIRD_PART
 Copy-Item -LiteralPath (Join-Path $root 'licenses/QR-Code-generator-MIT.txt') -Destination $licenseDirectory
 Copy-Item -LiteralPath (Join-Path $root 'licenses/Kotlin-Compose-Apache-2.0.txt') -Destination $licenseDirectory
 Copy-Item -LiteralPath (Join-Path $root 'licenses/Simple-Icons-CC0.txt') -Destination $licenseDirectory
-Copy-Item -LiteralPath (Join-Path $root 'licenses/MineRadio-GPL-3.0.txt') -Destination $licenseDirectory
 Copy-Item -LiteralPath (Join-Path $root 'licenses/Mygo-Qyin-AGPL-3.0.txt'), (Join-Path $root 'licenses/Go-DES-BSD-3-Clause.txt') -Destination $licenseDirectory
 $testSources = @(Get-ChildItem -LiteralPath (Join-Path $root 'plugin/src/test/java') -Filter '*.java' -Recurse | ForEach-Object { $_.FullName })
 & $javac --release 25 -encoding UTF-8 -proc:none -classpath "$classes;$hostPackage" -d $tests @testSources
@@ -86,9 +81,19 @@ function Invoke-Contract([string]$Test, [switch]$BaseOnly) {
     $start.RedirectStandardError = $true
     $start.StandardOutputEncoding = [Text.Encoding]::UTF8
     $start.StandardErrorEncoding = [Text.Encoding]::UTF8
-    foreach ($argument in @($arguments) + @("-Duser.home=$hostProfile", $Test)) { $start.ArgumentList.Add($argument) }
-    $start.Environment['APPDATA'] = $hostProfile
-    $start.Environment['LOCALAPPDATA'] = $hostProfile
+    $allArguments = @($arguments) + @("-Duser.home=$hostProfile", $Test)
+    if ($start.PSObject.Properties.Name -contains 'ArgumentList') {
+        foreach ($argument in $allArguments) { $start.ArgumentList.Add($argument) }
+    } else {
+        $start.Arguments = ($allArguments | ForEach-Object { '"' + ($_ -replace '"','\"') + '"' }) -join ' '
+    }
+    if ($start.PSObject.Properties.Name -contains 'Environment') {
+        $start.Environment['APPDATA'] = $hostProfile
+        $start.Environment['LOCALAPPDATA'] = $hostProfile
+    } else {
+        $start.EnvironmentVariables['APPDATA'] = $hostProfile
+        $start.EnvironmentVariables['LOCALAPPDATA'] = $hostProfile
+    }
     $process = [Diagnostics.Process]::new()
     $process.StartInfo = $start
     try {
@@ -120,7 +125,7 @@ New-Item -ItemType Directory -Path $meta -Force | Out-Null
 $pluginClass = if ($Experimental) { 'ExperimentalPlugin' } else { 'MainPlugin' }
 $pluginVersion = if ($Experimental) { $pluginMetadata.version } else { $pluginMetadata.passiveVersion }
 $pluginName = $pluginMetadata.name
-$pluginDescription = if ($Experimental) { 'Native Salt sidebar/catalog/QR UI and explicit playback preview; unverified.' } else { 'Passive Steam 1.19.3 host inspection; no online playback.' }
+$pluginDescription = if ($Experimental) { 'QQ Music only: native Salt sidebar, catalog, QR/web login and playback.' } else { 'QQ Music host inspection preview; no online playback.' }
 $permissionLine = if ($Experimental) { "Plugin-Permissions: class-transform`n" } else { '' }
 $manifest = @"
 Manifest-Version: 1.0
@@ -147,6 +152,7 @@ foreach ($line in ($manifest -split '\r?\n')) {
 $destination = Join-Path $root 'plugin/build/libs'
 New-Item -ItemType Directory -Path $destination -Force | Out-Null
 $artifact = Join-Path $destination "plugin-$($pluginMetadata.id)-$pluginVersion.spmod"
+Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $temporary = Join-Path $build 'hostprobe.zip'
 # Only classes/resources go into the artifact, never the proprietary host package.
@@ -166,17 +172,7 @@ if ($Experimental) { $validationArgs += '--experimental' }
 if ($LASTEXITCODE -ne 0) { throw 'Artifact isolation or opt-in configuration validation failed.' }
 Write-Output "Built $pluginName`: $artifact"
 Write-Output 'No files in the Salt/Steam installation or user data were modified.'
-if ($BilibiliProbe) {
-    Write-Output 'Explicit live probe: anonymous API and one-byte CDN request only; no Salt host on classpath.'
-    & $java '--limit-modules=java.base' -classpath "$tests;$classes" io.github.yghfv.saltneri.plugin.bilibili.BiliLiveProbe '--explicit-public-probe' $BilibiliProbe
-    if ($LASTEXITCODE -ne 0) { throw 'Live Bilibili probe stopped; the separately validated offline artifact remains available.' }
-}
 if ($LoginProbe) {
     & $java '--limit-modules=java.base' -classpath "$tests;$classes" io.github.yghfv.saltneri.plugin.auth.AuthLiveProbe '--explicit-create-only' $LoginProbe.ToUpperInvariant()
     if ($LASTEXITCODE -ne 0) { throw 'Live QR creation probe stopped; no account confirmation was attempted.' }
-}
-if ($NeteaseProbe) {
-    Write-Output 'Explicit live probe: anonymous NetEase API and one-byte CDN request only; no Salt host on classpath.'
-    & $java '--limit-modules=java.base' -classpath "$tests;$classes" io.github.yghfv.saltneri.plugin.netease.NeteaseLiveProbe '--explicit-public-probe' $NeteaseProbe
-    if ($LASTEXITCODE -ne 0) { throw 'Live NetEase probe stopped; the separately validated offline artifact remains available.' }
 }

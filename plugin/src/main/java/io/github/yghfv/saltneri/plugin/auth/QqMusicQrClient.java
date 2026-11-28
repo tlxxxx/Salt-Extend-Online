@@ -133,17 +133,31 @@ public final class QqMusicQrClient implements QrAuthClient {
             String returned=QqMusicLoginResponse.identity(values.get(field));
             if(!saved.userId().equals(returned))throw AuthFailure.of(AuthFailure.Stage.QQ_VERIFY,AuthFailure.Reason.IDENTITY);
         }
-        String name="",avatar="";
+        String name="",avatar="";int vipType=0;
         for(var profile:profiles) {
             if(name.isBlank())name=text(profile,"nick","hostname","nickname","name");
             if(avatar.isBlank())avatar=text(profile,"headurl","logo","avatarUrl","avatar","headpic");
+            vipType=Math.max(vipType,membership(profile));
         }
         if(name.isBlank())name=saved.profile().name();
         if(name.isBlank())name="QQ "+saved.userId();
         if(avatar.isBlank() && saved.profile().avatar()!=null)avatar=saved.profile().avatar().toString();
         check();request.check();
+        check();request.check();
         return new AccountCredentials(AccountPlatform.QQMUSIC,saved.userId(),saved.cookieSnapshot(),clock,
-                AccountCredentials.Profile.from(AccountPlatform.QQMUSIC,name,avatar), saved.userAgent());
+                AccountCredentials.Profile.from(AccountPlatform.QQMUSIC,name,avatar,vipType), saved.userAgent());
+    }
+    private static int membership(Map<String,Object> profile) {
+        for(String key:List.of("vipType","vip_type","viptype","vipLevel","vip_level","greenVip","green_vip")) {
+            Object value=profile.get(key);
+            try {
+                long level=value instanceof Number number?number.longValue():Long.parseLong(String.valueOf(value));
+                if(level>0)return level>=2?2:1;
+            } catch(RuntimeException ignored) { }
+        }
+        for(String key:List.of("isVip","is_vip","vip","isGreenVip","is_green_vip"))
+            if(Boolean.TRUE.equals(profile.get(key)))return 1;
+        return 0;
     }
     private Response send(URI uri,byte[] body,RequestScope request,int limit) throws IOException {
         check();String host=uri.getHost();

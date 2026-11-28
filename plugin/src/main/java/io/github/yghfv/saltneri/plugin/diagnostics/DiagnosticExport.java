@@ -94,8 +94,7 @@ public final class DiagnosticExport implements AutoCloseable {
         return input != null && input.matches("[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}") ? input : "unknown";
     }
     private static String marker(AccountPlatform platform) {
-        return switch (platform) { case QQMUSIC -> "qqcookie"; case BILIBILI -> "bilicookie";
-            case NETEASE -> "neteasecookie"; case APPLEMUSIC -> "applecookie"; case KUGOU -> "kugoucookie"; };
+        return "qqcookie";
     }
     private static void threads(Writer output, SafeDiagnosticLog filter) throws IOException {
         SafeDiagnosticLog.interrupted();

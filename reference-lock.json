@@ -23,13 +23,10 @@
       "DataTooLongException.java": "c000986e4400f0084e30358b22acdeffe1b2886d75d22d3d7217d685cae78319"
     }
   },
-  "workshopReference": {
-    "url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3829341669",
-    "title": "WebDAV 音乐库",
-    "sourceOrBinaryObtained": true,
-    "sourceObtained": false,
-    "installedBinaryVersion": "0.2.2",
-    "inspectionOnly": true
+  "musicone": {
+    "repository": "https://github.com/HGODLK/MusicOne",
+    "commit": "2a9be828c8bac38b38c5bd8fabf8611e44c5c134",
+    "license": "GPL-3.0"
   },
   "officialDocumentation": [
     "https://saltplayer.com/workshop/",
@@ -37,69 +34,5 @@
     "https://saltplayer.com/workshop/permissions.html",
     "https://saltplayer.com/workshop/configs.html",
     "https://saltplayer.com/workshop/hook.html"
-  ],
-  "neteaseApiProtocol": {
-    "repository": "https://github.com/NeteaseCloudMusicApiEnhanced/api-enhanced",
-    "commit": "4a7d557326d16d2f1e5172ee69c9471eb3a50173",
-    "protocolOnly": true,
-    "files": [
-      "module/personal_fm.js",
-      "module/personal_fm_mode.js",
-      "module/recommend_songs.js",
-      "module/recommend_resource.js"
-    ]
-  },
-  "musicone": {
-    "repository": "https://github.com/HGODLK/MusicOne",
-    "commit": "2a9be828c8bac38b38c5bd8fabf8611e44c5c134",
-    "license": "GPL-3.0"
-  },
-  "mineradio": {
-    "repository": "https://github.com/FHJI-lgtm/MineRadio-Apple-Music-Specially-Customized-Edition",
-    "commit": "e0ddc69ff62d717515e804c3c2d9be7a5e4a35fd",
-    "license": "GPL-3.0",
-    "historicalControlResources": {
-      "am-common.ps1": {
-        "upstreamSha256": "0911b577db01efa370c8f29d430e5c4e712ad5852208ea52e2345047bca500d3",
-        "adaptedSha256": "0911b577db01efa370c8f29d430e5c4e712ad5852208ea52e2345047bca500d3"
-      },
-      "am-play.ps1": {
-        "upstreamSha256": "5222963476e757089e3e2f32889461f74ef4b0c7a035603f57ebdcb6df4a62de",
-        "adaptedSha256": "fec3209bd9f6fe7d1c89c07348cdd764a4a3529a5ef51bcc1882dc4745e7cbd6"
-      },
-      "am-smtc.ps1": {
-        "upstreamSha256": "a9b9b10acf40f83fef79ded810fd8c9633b0e72b5f3577c489fa50b71677372e",
-        "adaptedSha256": "a9b9b10acf40f83fef79ded810fd8c9633b0e72b5f3577c489fa50b71677372e"
-      },
-      "am-uia.ps1": {
-        "upstreamSha256": "86dd2e294d3f641577d56f0f915752786c886cc654bb0b82b22976abbeceac66",
-        "adaptedSha256": "c95e1066fc32dc045f59e2da4c0ddb4c42e22af37ee99e1a045701d98b97f22b"
-      }
-    }
-  },
-  "kgkaMusic": {
-    "repository": "https://github.com/umr-xiaomai/kgka_Music_hl",
-    "commit": "6463ebf31016e053f726ae31cf9670d8bf76edd6",
-    "protocolOnly": true,
-    "license": "README claims MIT; no license file in pinned tree",
-    "apiBase": "https://music.api.hoilai.cn",
-    "files": [
-      "api.json",
-      "lib/services/music_api.dart",
-      "lib/core/api_client.dart",
-      "lib/models/music_models.dart"
-    ]
-  },
-  "ciderPlaybackInvestigation": {
-    "repository": "https://github.com/ciderapp/Cider",
-    "commit": "953bb5a9e26080bba2bb20438f0ddf38b0a8b260",
-    "architectureOnly": true,
-    "sourceOrRuntimeBundled": false,
-    "files": [
-      "package.json",
-      "src/renderer/index.js",
-      "src/renderer/main/vueapp.js",
-      "src/renderer/audio/audio.js"
-    ]
-  }
+  ]
 }

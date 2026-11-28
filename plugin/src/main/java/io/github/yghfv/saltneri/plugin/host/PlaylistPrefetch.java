@@ -61,8 +61,7 @@ final class PlaylistPrefetch implements AutoCloseable {
                     } finally {request=null;}
                     attempt.complete=uri;
                 } catch(Exception failure) {
-                    if(failure instanceof io.github.yghfv.saltneri.plugin.bilibili.BiliClient.PlatformRejected
-                            || failure instanceof io.github.yghfv.saltneri.plugin.netease.NeteaseClient.PlatformRejected)
+                    if(failure instanceof io.github.yghfv.saltneri.plugin.qqmusic.QqMusicHttp.Rejected)
                         attempt.count=3;
                     attempt.retryAt=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(attempt.count==1?3:10);
                 }

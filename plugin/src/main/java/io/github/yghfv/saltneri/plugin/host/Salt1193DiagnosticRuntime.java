@@ -200,12 +200,8 @@ public final class Salt1193DiagnosticRuntime implements AutoCloseable {
                             new io.github.yghfv.saltneri.plugin.library.OnlinePlaybackController.Target(list.platform(),item.target()),identity,request,settings.get(),accounts);
                     }
                 },
-                item -> list.platform()==io.github.yghfv.saltneri.plugin.auth.AccountPlatform.NETEASE
-                        ? request -> new io.github.yghfv.saltneri.plugin.netease.NeteaseLyricsClient(list.account()).load(Long.parseLong(item.target()),request)
-                        : list.platform()==io.github.yghfv.saltneri.plugin.auth.AccountPlatform.QQMUSIC
-                            ? request -> new io.github.yghfv.saltneri.plugin.qqmusic.QqMusicClient(list.account()).lyrics(io.github.yghfv.saltneri.plugin.qqmusic.QqMusicTarget.parse(item.target()),request)
-                            : list.platform()==io.github.yghfv.saltneri.plugin.auth.AccountPlatform.KUGOU
-                                ? request -> new io.github.yghfv.saltneri.plugin.kugou.KugouClient(list.account()).lyrics(item.target(),request) : null,
+                item -> request -> new io.github.yghfv.saltneri.plugin.qqmusic.QqMusicClient(list.account())
+                        .lyrics(io.github.yghfv.saltneri.plugin.qqmusic.QqMusicTarget.parse(item.target()),request),
                 savedTracks,item->identities.next());
         try {
             next.play();

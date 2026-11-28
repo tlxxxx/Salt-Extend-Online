@@ -40,7 +40,7 @@ public final class AccountLoginController implements AutoCloseable {
         }
     }
     private final AccountPlatform platform;
-    private final Supplier<QrAuthClient> clients;
+    private volatile Supplier<QrAuthClient> clients;
     private final BooleanSupplier authorized;
     private final EncryptedAccountStore store;
     private final Runnable onChange;
@@ -56,8 +56,7 @@ public final class AccountLoginController implements AutoCloseable {
     private volatile Phase phase = Phase.IDLE;
     private String status = "Not logged in. Login is explicit; no existing account is imported.";
     public AccountLoginController(AccountPlatform platform, BooleanSupplier authorized, EncryptedAccountStore store, Runnable onChange) {
-        this(platform, switch(platform) {case BILIBILI -> BiliQrClient::new; case NETEASE -> NeteaseQrClient::new; case QQMUSIC -> QqMusicQrClient::new; case APPLEMUSIC -> AppleMusicAuthClient::new; case KUGOU -> KugouQrClient::new;},
-                authorized, store, onChange, Clock.systemUTC(), 3000);
+        this(platform, QqMusicQrClient::new, authorized, store, onChange, Clock.systemUTC(), 3000);
     }
     public AccountLoginController(AccountPlatform platform, Supplier<QrAuthClient> clients, BooleanSupplier authorized,
                                   EncryptedAccountStore store, Runnable onChange, Clock clock, long pollMillis) {
@@ -75,23 +74,21 @@ public final class AccountLoginController implements AutoCloseable {
         if (!permitted()) throw new SecurityException("Experimental permission required");
         discardOperation(); retireAccount(); worker.purge();
         current = new Operation(clients.get()); phase = Phase.CREATING;
-        status = platform == AccountPlatform.NETEASE
-                ? "\u6b63\u5728\u901a\u8fc7\u72ec\u7acb\u4e34\u65f6 Edge \u51c6\u5907\u7f51\u6613\u4e91\u626b\u7801\u5b89\u5168\u73af\u5883\uff0c\u4e0d\u8bfb\u53d6\u6d4f\u89c8\u5668\u5df2\u6709\u8d26\u53f7\u3002"
-                : "\u6b63\u5728\u51c6\u5907\u5b98\u65b9\u626b\u7801\u767b\u5f55\uff0c\u4e0d\u8bfb\u53d6\u5176\u4ed6\u5e94\u7528\u8d26\u53f7\u3002"; return current;
+        status = "\u6b63\u5728\u51c6\u5907 QQ \u97f3\u4e50\u5b98\u65b9\u626b\u7801\u767b\u5f55\uff0c\u4e0d\u8bfb\u53d6\u5176\u4ed6\u5e94\u7528\u8d26\u53f7\u3002"; return current;
     }
-    public void start(boolean remember) {
-        if(platform==AccountPlatform.APPLEMUSIC) {startWebLogin(remember);return;}
+    public void start(boolean remember) { startWith(remember, QqMusicQrClient::new, "QQ"); }
+    /** WeChat Open Platform QR login (login_type=1 / tmeLoginType=1). */
+    public void startWechat(boolean remember) { startWith(remember, QqMusicWxQrClient::new, "\u5fae\u4fe1"); }
+    private void startWith(boolean remember, Supplier<QrAuthClient> factory, String label) {
         Operation operation;
-        synchronized (this) { rememberEnabled = remember; startupAttempted = true; operation = begin(); }
+        synchronized (this) { clients = factory; rememberEnabled = remember; startupAttempted = true; operation = begin(); }
         changed();
         submit(operation, () -> {
-            try (RequestScope request = request(operation, platform == AccountPlatform.NETEASE ? 90000 : 30000)) {
+            try (RequestScope request = request(operation, 30000)) {
                 QrAuthClient.Session session = operation.client.create(request); request.check();
                 synchronized (this) {
                     if (!valid(operation)) return; operation.session = session; phase = Phase.WAITING_SCAN;
-                    status = platform == AccountPlatform.QQMUSIC ? "\u8bf7\u4f7f\u7528\u624b\u673a QQ \u626b\u7801\u5e76\u786e\u8ba4\u767b\u5f55\uff0c\u4e8c\u7ef4\u7801\u6709\u6548\u671f 2 \u5206\u949f\u3002"
-                            : platform==AccountPlatform.KUGOU?"请使用酷狗音乐扫码并确认登录。此接入通过 KA Music API 服务完成，凭据仅用于该服务；二维码有效期 3 分钟。"
-                            : "Scan with the official platform app, then confirm there. QR expires locally after 3 minutes.";
+                    status = "\u8bf7\u4f7f\u7528\u624b\u673a " + label + " \u626b\u7801\u5e76\u786e\u8ba4\u767b\u5f55\uff0c\u4e8c\u7ef4\u7801\u6709\u6548\u671f 3 \u5206\u949f\u3002";
                 }
                 schedule(operation);
             } catch (Exception | LinkageError error) { fail(operation, error); }
@@ -114,29 +111,35 @@ public final class AccountLoginController implements AutoCloseable {
             try(RequestScope request=request(operation)) {
                 var input=operation.cookieInput;operation.cookieInput=java.util.List.of();request.check();
                 var verified=operation.client.verifyCookies(input,clock,request);
-                try {request.check();publish(operation,verified);}
+                try {request.check();publish(operation,verified,request);}
                 catch(Exception error) {if(verified!=null)verified.retire();throw error;}
             } catch(Exception | LinkageError error) {fail(operation,error);}
             finally {operation.cookieInput=java.util.List.of();}
         });
     }
-    public void startWebLogin(boolean remember) { startWebLogin(remember,platform==AccountPlatform.APPLEMUSIC?WindowsAppleMusicWebLogin::login:
-            platform==AccountPlatform.QQMUSIC?WindowsQqMusicWebLogin::login:WindowsNeteaseWebLogin::login); }
+    /** 打开官方登录页，登录过程中由独立 Edge 会话自动读取并验证 Cookie。 */
+    public void startAutoCookie(boolean remember) {
+        startWebLogin(remember, WindowsQqMusicWebLogin::login);
+        synchronized (this) {
+            if (phase == Phase.WEB_LOGIN) {
+                status = "\u6b63\u5728\u6253\u5f00 QQ \u97f3\u4e50\u5b98\u65b9\u767b\u5f55\u9875\uff1b\u5b8c\u6210\u767b\u5f55\u540e\u4f1a\u81ea\u52a8\u6293\u53d6 Cookie \u5e76\u9a8c\u8bc1\uff0c\u65e0\u9700\u624b\u52a8\u7c98\u8d34\u3002";
+            }
+        }
+        changed();
+    }
+    public void startWebLogin(boolean remember) { startWebLogin(remember, WindowsQqMusicWebLogin::login); }
     void startWebLogin(boolean remember, WebLogin web) {
-        if(platform==AccountPlatform.BILIBILI) throw new IllegalArgumentException("Web login unavailable for Bilibili");
         Operation operation;
         synchronized(this) {
             rememberEnabled=remember; startupAttempted=true; operation=begin(); phase=Phase.WEB_LOGIN;
-            status="\u8bf7\u5728\u65b0\u6253\u5f00\u7684\u7f51\u6613\u4e91\u5b98\u65b9\u9875\u9762\u70b9\u51fb\u767b\u5f55\uff0c\u624b\u52a8\u5b8c\u6210\u9a8c\u8bc1\u3002\u4ec5\u4f7f\u7528\u72ec\u7acb\u4e34\u65f6\u7a97\u53e3\uff0c\u4e0d\u8bfb\u53d6\u6d4f\u89c8\u5668\u5df2\u6709\u8d26\u53f7\uff1b5\u5206\u949f\u5185\u6709\u6548\u3002";
-            if(platform==AccountPlatform.QQMUSIC) status="\u8bf7\u5728 QQ \u97f3\u4e50\u5b98\u65b9\u9875\u9762\u9009\u62e9 QQ \u6216\u5fae\u4fe1\u767b\u5f55\u5e76\u624b\u52a8\u5b8c\u6210\u9a8c\u8bc1\u3002\u4f7f\u7528\u72ec\u7acb\u4e34\u65f6 Edge\uff0c\u4e0d\u8bfb\u53d6\u73b0\u6709\u8d26\u53f7\uff1b5 \u5206\u949f\u5185\u6709\u6548\u3002";
-            if(platform==AccountPlatform.APPLEMUSIC) status="请在独立 Edge 中登录 Apple Music。资料库登录会加密保存；有订阅的账号可在 Salt 内播放。";
+            status="\u8bf7\u5728 QQ \u97f3\u4e50\u5b98\u65b9\u9875\u9762\u9009\u62e9 QQ \u6216\u5fae\u4fe1\u767b\u5f55\u5e76\u624b\u52a8\u5b8c\u6210\u9a8c\u8bc1\u3002\u4f7f\u7528\u72ec\u7acb\u4e34\u65f6 Edge\uff0c\u4e0d\u8bfb\u53d6\u73b0\u6709\u8d26\u53f7\uff1b5 \u5206\u949f\u5185\u6709\u6548\u3002";
         }
         changed();
         submit(operation,()->{
             try(RequestScope request=new RequestScope(()->operation.active.get() && permitted(),300000)) {
                 operation.request=request; request.check();
                 AccountCredentials verified=web.login(request);
-                try { request.check(); publish(operation,verified); }
+                try { request.check(); publish(operation,verified,request); }
                 catch(Exception error) { if(verified!=null) verified.retire(); throw error; }
             } catch(Exception | LinkageError error) { fail(operation,error); }
         });
@@ -164,7 +167,7 @@ public final class AccountLoginController implements AutoCloseable {
                 }
                 saved = store.load(platform); request.check();
                 AccountCredentials verified = operation.client.verify(saved, request);
-                try { request.check(); publish(operation, verified); } catch (Exception error) { verified.retire(); throw error; }
+                try { request.check(); publish(operation, verified, request); } catch (Exception error) { verified.retire(); throw error; }
             } catch (Exception | LinkageError error) { fail(operation, error); }
             finally { if (saved != null) saved.retire(); }
         });
@@ -192,7 +195,7 @@ public final class AccountLoginController implements AutoCloseable {
             if (session == null || !clock.instant().isBefore(session.expiresAt())) { expire(operation); return; }
             QrAuthClient.Poll result = operation.client.poll(session, request);
             try { request.check(); } catch (Exception error) { if (result.credentials() != null) result.credentials().retire(); throw error; }
-            if (result.state() == QrAuthClient.State.CONFIRMED) { publish(operation, result.credentials()); return; }
+            if (result.state() == QrAuthClient.State.CONFIRMED) { publish(operation, result.credentials(), request); return; }
             if (result.state() == QrAuthClient.State.EXPIRED) { expire(operation); return; }
             synchronized (this) {
                 if (!valid(operation)) return;
@@ -205,21 +208,31 @@ public final class AccountLoginController implements AutoCloseable {
             schedule(operation);
         } catch (Exception | LinkageError error) { fail(operation, error); }
     }
-    private void publish(Operation operation, AccountCredentials verified) throws java.io.IOException {
+    private void publish(Operation operation, AccountCredentials verified, RequestScope request) throws java.io.IOException {
         if (verified == null || verified.platform() != platform || !verified.isActive()) {
             if (verified != null) verified.retire(); throw new java.io.IOException("Login confirmation unverified");
         }
+        if (verified.profile().vipType() == 0) {
+            int vip = io.github.yghfv.saltneri.plugin.qqmusic.QqMusicMembership.detect(verified, new io.github.yghfv.saltneri.plugin.qqmusic.QqMusicHttp(), request);
+            if (vip > 0) {
+                var profile = verified.profile();
+                var upgraded = new AccountCredentials(platform, verified.userId(), verified.cookieSnapshot(), clock,
+                        AccountCredentials.Profile.from(platform, profile.name(), profile.avatar() == null ? null : profile.avatar().toString(), vip), verified.userAgent());
+                verified.retire(); verified = upgraded;
+            }
+        }
+        final AccountCredentials confirmed = verified;
         synchronized (this) {
-            if (!valid(operation) || !permitted()) { verified.retire(); return; }
-            account = verified; phase = Phase.LOGGED_IN; operation.session = null;
+            if (!valid(operation) || !permitted()) { confirmed.retire(); return; }
+            account = confirmed; phase = Phase.LOGGED_IN; operation.session = null;
             status = "Account verified. Memory session only; no playback or automatic account import.";
         }
         changed();
         if (rememberEnabled && store != null) {
             try {
-                store.save(verified, () -> rememberEnabled && operation.active.get() && verified.isActive() && permitted(), action -> {
+                store.save(confirmed, () -> rememberEnabled && operation.active.get() && confirmed.isActive() && permitted(), action -> {
                     synchronized (this) {
-                        if (!rememberEnabled || !valid(operation) || account != verified || !permitted()) throw new java.io.IOException("Account save cancelled");
+                        if (!rememberEnabled || !valid(operation) || account != confirmed || !permitted()) throw new java.io.IOException("Account save cancelled");
                         action.run();
                     }
                 });
@@ -253,10 +266,7 @@ public final class AccountLoginController implements AutoCloseable {
         }
         operation.cancel();
         phase = error instanceof AuthFailure safe && safe.requiresWebVerification() ? Phase.VERIFICATION_REQUIRED : Phase.ERROR;
-        status = platform==AccountPlatform.APPLEMUSIC
-                ? "Apple Music 登录未完成 ["+(error instanceof java.io.IOException && error.getMessage()!=null && error.getMessage().matches("APPLE/[A-Z0-9_]{1,64}")?error.getMessage():"APPLE/WEB_LOGIN")+"]; 请在官方页面完成登录后重试"
-                : platform==AccountPlatform.KUGOU?"酷狗音乐登录未完成 ["+(error.getMessage()!=null && error.getMessage().matches("KUGOU/[A-Z0-9_]{1,64}")?error.getMessage():"KUGOU/LOGIN")+"]; 请重新扫码或检查 API 服务"
-                : AuthFailure.diagnostic(error);
+        status = AuthFailure.diagnostic(error);
     }
     public synchronized void cancelLogin() {
         if (closed || phase == Phase.LOGGED_IN) return; startupAttempted = true; discardOperation(); phase = Phase.IDLE; status = "Pending login cancelled; QR invalid locally.";

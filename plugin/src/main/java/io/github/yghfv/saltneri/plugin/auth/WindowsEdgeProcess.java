@@ -239,10 +239,6 @@ final class WindowsEdgeProcess implements AutoCloseable {
                     if(value.get("id") instanceof java.math.BigDecimal number && number.longValue()==id) {
                         if(value.get("error")!=null) {
                             var error=BoundedJson.object(value.get("error"));
-                            if(method.equals("Runtime.evaluate") && error.get("code") instanceof java.math.BigDecimal code
-                                    && code.intValue()==-32000 && Set.of("Cannot find context with specified id",
-                                        "Execution context was destroyed.").contains(error.get("message")))
-                                throw new NeteaseDeviceCollector.ContextUnavailable();
                             throw failure(AuthFailure.Reason.BROWSER_CONNECT);
                         }
                         return BoundedJson.object(value.get("result"));
@@ -270,7 +266,7 @@ final class WindowsEdgeProcess implements AutoCloseable {
                     classified=AuthFailure.code(AuthFailure.Stage.NET_WEB,AuthFailure.Reason.BROWSER_EXIT,
                         Integer.toUnsignedLong(exit.getValue()));
             }
-            if(!(error instanceof NeteaseDeviceCollector.ContextUnavailable))stopOwnedJob();
+            stopOwnedJob();
             if(classified!=null)throw classified;
             throw error;
         }

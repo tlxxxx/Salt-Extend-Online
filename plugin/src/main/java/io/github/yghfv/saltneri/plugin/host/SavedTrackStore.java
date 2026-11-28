@@ -188,15 +188,8 @@ public final class SavedTrackStore implements AutoCloseable {
         return value;
     }
     private static Target canonical(Target target) {
-        if(target.platform()==AccountPlatform.KUGOU)return new Target(target.platform(),io.github.yghfv.saltneri.plugin.kugou.KugouHttp.hash(target.id()));
-        if(target.platform()==AccountPlatform.APPLEMUSIC)return new Target(target.platform(),io.github.yghfv.saltneri.core.TrackKey.appleMusic(target.id()).remoteId());
-        if(target.platform()==AccountPlatform.QQMUSIC) return new Target(target.platform(),io.github.yghfv.saltneri.plugin.qqmusic.QqMusicTarget.parse(target.id()).mid());
-        if(target.platform()==AccountPlatform.NETEASE) {
-            long id=Long.parseLong(target.id()); if(id<=0) throw new IllegalArgumentException("Invalid song ID");
-            return new Target(target.platform(),Long.toString(id));
-        }
-        var bili=io.github.yghfv.saltneri.plugin.bilibili.BiliTarget.parse(target.id());
-        return new Target(AccountPlatform.BILIBILI,bili.page()==1?bili.id():"https://www.bilibili.com/video/"+bili.id()+"?p="+bili.page());
+        if(target.platform()!=AccountPlatform.QQMUSIC) throw new IllegalArgumentException("Only QQ Music is supported");
+        return new Target(AccountPlatform.QQMUSIC,io.github.yghfv.saltneri.plugin.qqmusic.QqMusicTarget.parse(target.id()).mid());
     }
     static boolean matches(Entry entry,Target target) {return target!=null && entry.target().equals(canonical(target));}
     private static String id(Target target) {

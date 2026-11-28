@@ -3,11 +3,10 @@ package io.github.yghfv.saltneri.plugin.library;
 import io.github.yghfv.saltneri.core.TrackKey;
 import io.github.yghfv.saltneri.plugin.auth.*;
 import io.github.yghfv.saltneri.plugin.PlaybackSettings;
-import io.github.yghfv.saltneri.plugin.bilibili.*;
-import io.github.yghfv.saltneri.plugin.netease.*;
 import io.github.yghfv.saltneri.plugin.net.PlatformResolutionController;
 import io.github.yghfv.saltneri.plugin.host.Salt1193PlaybackSession.Metadata;
 import io.github.yghfv.saltneri.plugin.transport.MediaLease;
+import java.io.IOException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
@@ -28,15 +27,10 @@ public final class OnlinePlaybackController implements AutoCloseable {
         }
         public Audio(TrackKey key, Metadata metadata, MediaLease lease, Instant expiresAt, Target target) {this(key,metadata,lease,expiresAt,target,key);}
         public Audio(TrackKey key, Metadata metadata, MediaLease lease, Instant expiresAt) { this(key,metadata,lease,expiresAt,null); }
-        public static Audio from(BiliClient.Resolved r) { return new Audio(r.key(), r.metadata(), r.lease(), r.expiresAt()); }
-        public static Audio from(NeteaseClient.Resolved r) { return new Audio(r.key(), r.metadata(), r.lease(), r.expiresAt()); }
         public static Audio from(io.github.yghfv.saltneri.plugin.qqmusic.QqMusicClient.Resolved r) {return new Audio(r.key(),r.metadata(),r.lease(),r.expiresAt());}
         public boolean transportMatches() {
-            return sourceKey!=null && sourceKey.platform().name().equals(lease.platform().name()) && lease.isActive()
-                    && (sourceKey.equals(key) || key.platform()!=TrackKey.Platform.BILIBILI
-                        && sourceKey.platform()==TrackKey.Platform.BILIBILI && target!=null
-                        && key.platform().name().equals(target.platform().name())
-                        && key.equals(NeteaseAutoSourceResolver.originalKey(target)));
+            return sourceKey!=null && sourceKey.platform().name().equals(lease.platform().name())
+                    && lease.isActive() && sourceKey.equals(key);
         }
         @Override public String toString() { return "PreparedAudio[" + key.stableId() + ", URL redacted]"; }
     }
@@ -51,7 +45,7 @@ public final class OnlinePlaybackController implements AutoCloseable {
     private final BooleanSupplier authorized, armed;
     private final Player player;
     private final PlatformResolutionController<Target, String, Audio> resolver;
-    private volatile AccountPlatform platform = AccountPlatform.NETEASE;
+    private volatile AccountPlatform platform = AccountPlatform.QQMUSIC;
     private AccountCredentials selected;
     private volatile String token = "";
     private String status = "No track prepared.";
@@ -94,42 +88,10 @@ public final class OnlinePlaybackController implements AutoCloseable {
             return resolveAudio(account,target,scope,request,settings,p->null);
     }
     public static Audio resolveAudio(AccountCredentials account, Target target, String scope, io.github.yghfv.saltneri.plugin.net.RequestScope request, PlaybackSettings settings,Function<AccountPlatform,AccountCredentials> accounts) throws Exception {
-            Audio audio;
-            if(target.platform()==AccountPlatform.APPLEMUSIC) {
-                try {audio=new io.github.yghfv.saltneri.plugin.applemusic.AppleMusicClient(account).resolve(target.id(),scope,request);}
-                catch(java.io.IOException unavailable) {
-                    if(!settings.appleMusicAutoSourceSwitch() || !MusicAutoSourceResolver.eligible(target.platform(),unavailable))throw unavailable;
-                    audio=MusicAutoSourceResolver.resolve(account,target,scope,request,settings,accounts,unavailable);
-                }
-            } else if(target.platform()==AccountPlatform.KUGOU) {
-                try {
-                    var r=new io.github.yghfv.saltneri.plugin.kugou.KugouClient(account).resolve(target.id(),settings.kugou(),scope,request);
-                    audio=withCover(new Audio(r.key(),r.metadata(),r.lease(),r.expiresAt()),r.coverCandidate(),request,settings.coverMode());
-                } catch(java.io.IOException unavailable) {
-                    if(!settings.kugouAutoSourceSwitch() || !MusicAutoSourceResolver.eligible(target.platform(),unavailable))throw unavailable;
-                    audio=MusicAutoSourceResolver.resolve(account,target,scope,request,settings,accounts,unavailable);
-                }
-            } else if (target.platform() == AccountPlatform.BILIBILI) {
-                var resolved = new BiliClient(account).resolve(BiliTarget.parse(target.id()), settings.bili(), scope, request);
-                audio=withCover(Audio.from(resolved), resolved.coverCandidate(), request,settings.coverMode());
-            } else if(target.platform()==AccountPlatform.QQMUSIC) {
-                try {
-                    var resolved=new io.github.yghfv.saltneri.plugin.qqmusic.QqMusicClient(account).resolve(
-                            io.github.yghfv.saltneri.plugin.qqmusic.QqMusicTarget.parse(target.id()),settings.qqmusic(),scope,request);
-                    audio=withCover(Audio.from(resolved),resolved.coverCandidate(),request,settings.coverMode());
-                } catch(io.github.yghfv.saltneri.plugin.qqmusic.QqMusicClient.TrackUnavailable unavailable) {
-                    if(!settings.qqmusicAutoSourceSwitch())throw unavailable;
-                    audio=QqMusicAutoSourceResolver.resolve(account,target,scope,request,settings,accounts,unavailable);
-                }
-            } else {
-                try {
-                    var resolved = new NeteaseClient(account).resolve(NeteaseTarget.parse(target.id()), settings.netease(), scope, request);
-                    audio=withCover(Audio.from(resolved), resolved.coverCandidate(), request,settings.coverMode());
-                } catch(NeteaseClient.TrackUnavailable unavailable) {
-                    if(!settings.neteaseAutoSourceSwitch())throw unavailable;
-                    audio=NeteaseAutoSourceResolver.resolve(account,target,scope,request,settings,accounts,unavailable);
-                }
-            }
+            if(target.platform()!=AccountPlatform.QQMUSIC) throw new IOException("Only QQ Music is supported");
+            var resolved=new io.github.yghfv.saltneri.plugin.qqmusic.QqMusicClient(account).resolve(
+                    io.github.yghfv.saltneri.plugin.qqmusic.QqMusicTarget.parse(target.id()),settings.qqmusic(),scope,request);
+            Audio audio=withCover(Audio.from(resolved),resolved.coverCandidate(),request,settings.coverMode());
             return new Audio(audio.key(),audio.metadata(),audio.lease(),audio.expiresAt(),target,audio.sourceKey(),audio.coverSource(),audio.coverMode());
     }
     @FunctionalInterface public interface PlaylistPlayer { void play(LibraryController.Playlist list, BooleanSupplier active) throws Exception; }
@@ -154,8 +116,6 @@ public final class OnlinePlaybackController implements AutoCloseable {
         });
     }
     static String playbackFailureReason(Throwable failure) {
-        if(failure instanceof java.io.IOException && failure.getMessage()!=null && failure.getMessage().matches("(APPLE|KUGOU)/[A-Z0-9_]{1,48}"))
-            return failure.getMessage();
         if(failure instanceof AuthFailure safe)return safe.getMessage();
         if(failure instanceof io.github.yghfv.saltneri.plugin.qqmusic.QqMusicClient.MediaRejected rejected)
             return "QQ_MEDIA_"+rejected.reason().name();
@@ -164,8 +124,6 @@ public final class OnlinePlaybackController implements AutoCloseable {
                     ? "QQ_TRACK_UNAVAILABLE=":denied.httpStatus()?"QQ_HTTP=":"QQ_API=")+denied.code();
         if(failure instanceof io.github.yghfv.saltneri.plugin.net.MediaRangeProbe.Rejected denied)
             return "MEDIA_HTTP="+denied.status();
-        if(failure instanceof NeteaseClient.PlatformRejected denied)
-            return (denied instanceof NeteaseClient.TrackUnavailable?"TRACK_UNAVAILABLE=":"NETEASE_REJECTED=")+denied.code();
         if(failure instanceof java.net.SocketTimeoutException)return "NETWORK_TIMEOUT";
         if(failure instanceof java.net.UnknownHostException)return "NETWORK_DNS";
         if(failure instanceof javax.net.ssl.SSLException)return "NETWORK_TLS";

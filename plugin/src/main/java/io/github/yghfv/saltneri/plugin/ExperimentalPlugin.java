@@ -6,12 +6,6 @@ import com.xuncorp.spw.workshop.api.SpwPlugin;
 import com.xuncorp.spw.workshop.api.WorkshopApi;
 import com.xuncorp.spw.workshop.api.config.ConfigHelper;
 import com.xuncorp.spw.workshop.api.config.ConfigManager;
-import io.github.yghfv.saltneri.plugin.bilibili.BiliAudioSelector;
-import io.github.yghfv.saltneri.plugin.bilibili.BiliResolutionController;
-import io.github.yghfv.saltneri.plugin.bilibili.BiliTarget;
-import io.github.yghfv.saltneri.plugin.netease.NeteaseClient;
-import io.github.yghfv.saltneri.plugin.netease.NeteaseResolutionController;
-import io.github.yghfv.saltneri.plugin.netease.NeteaseTarget;
 import io.github.yghfv.saltneri.plugin.auth.AccountPlatform;
 import io.github.yghfv.saltneri.plugin.auth.AccountLoginController;
 import io.github.yghfv.saltneri.plugin.auth.EncryptedAccountStore;
@@ -43,16 +37,12 @@ public final class ExperimentalPlugin extends SpwPlugin {
     private volatile boolean supportReady;
     private volatile boolean startupReady;
     private volatile DiagnosticExport diagnosticExport;
-    private volatile BiliResolutionController bili;
-    private volatile NeteaseResolutionController netease;
     private ConfigManager configManager;
     private Consumer<ConfigHelper> configListener;
-    private volatile AccountLoginController biliLogin, neteaseLogin, qqmusicLogin, appleMusicLogin, kugouLogin;
+    private volatile AccountLoginController qqmusicLogin;
     private volatile OnlinePlaybackController online;
     private volatile LibraryController library;
     private volatile SaltNativeUi nativeUi;
-    private volatile io.github.yghfv.saltneri.plugin.ui.SaltVideoBindings playbackVideo;
-    private String playbackVideoFailure = "";
     private NativeDesk desk;
     private volatile io.github.yghfv.saltneri.plugin.host.SavedTrackStore savedTracks;
     private SavedPlaylistController savedPlaylists;
@@ -67,20 +57,12 @@ public final class ExperimentalPlugin extends SpwPlugin {
     private void applySettings(ConfigHelper config) {
         io.github.yghfv.saltneri.plugin.net.SourceProxySettings.configure(key->config.get(key,"direct"));
         PlaybackSettings previous=settings;
-        var parsed=PlaybackSettings.parse(config.get("bili.quality","high"),config.get("netease.quality","standard"),config.get("cache.limitMiB","2048"),config.get("cover.mode","fit"));
-        settings=new PlaybackSettings(parsed.bili(),parsed.netease(),parsed.cacheBytes(),parsed.coverMode(),config.get("netease.autoSourceSwitch",false),
-                io.github.yghfv.saltneri.plugin.qqmusic.QqMusicClient.Quality.fromKey(config.get("qqmusic.quality","standard")),config.get("qqmusic.autoSourceSwitch",false),config.get("kugou.quality","128"),
-                config.get("kugou.autoSourceSwitch",false),config.get("applemusic.autoSourceSwitch",false),
-                io.github.yghfv.saltneri.plugin.video.VideoResolution.parse(config.get("video.resolution","1080")));
+        settings=PlaybackSettings.parse(config.get("qqmusic.quality","standard"),config.get("cache.limitMiB","2048"),config.get("cover.mode","fit"));
         Salt1193DiagnosticRuntime current=runtime; if(current!=null) current.cacheLimit(settings.cacheBytes());
-        var video=playbackVideo; if(video!=null)video.cacheLimit(settings.cacheBytes());
         LibraryController catalog=library; if(catalog!=null) catalog.pageLimit(CatalogPaging.parse(config.get("catalog.pageLimit","30")));
         SaltNativeUi ui=nativeUi; if(ui!=null) applySidebarSettings(ui,config);
-        if(!previous.qualityKey().equals(settings.qualityKey())) {
-            if(bili!=null)bili.invalidate("Playback preferences changed; prepare again explicitly.");
-            if(netease!=null)netease.invalidate("Playback preferences changed; prepare again explicitly.");
-            if(online!=null)online.invalidate("Playback preferences changed; prepare again explicitly.");
-        }
+        if(!previous.qualityKey().equals(settings.qualityKey()) && online!=null)
+            online.invalidate("Playback preferences changed; prepare again explicitly.");
     }
     private void applySidebarSettings(SaltNativeUi ui,ConfigHelper config) {
         var hidden=new java.util.HashSet<String>();
@@ -155,13 +137,7 @@ public final class ExperimentalPlugin extends SpwPlugin {
         navigationPreferences=new io.github.yghfv.saltneri.plugin.ui.NavigationPreferences(initialConfig);
         applySettings(initialConfig);
         EncryptedAccountStore accounts = new EncryptedAccountStore(configManager.getConfig().getConfigPath().getParent());
-        biliLogin = new AccountLoginController(AccountPlatform.BILIBILI, this::granted, accounts, () -> accountChanged(AccountPlatform.BILIBILI));
-        neteaseLogin = new AccountLoginController(AccountPlatform.NETEASE, this::granted, accounts, () -> accountChanged(AccountPlatform.NETEASE));
         qqmusicLogin = new AccountLoginController(AccountPlatform.QQMUSIC, this::granted, accounts, () -> accountChanged(AccountPlatform.QQMUSIC));
-        appleMusicLogin = new AccountLoginController(AccountPlatform.APPLEMUSIC, this::granted, accounts, () -> accountChanged(AccountPlatform.APPLEMUSIC));
-        kugouLogin = new AccountLoginController(AccountPlatform.KUGOU, this::granted, accounts, () -> accountChanged(AccountPlatform.KUGOU));
-        bili = new BiliResolutionController(this::granted, () -> biliLogin == null ? null : biliLogin.credentials());
-        netease = new NeteaseResolutionController(this::granted, () -> neteaseLogin == null ? null : neteaseLogin.credentials());
         online = new OnlinePlaybackController(this::credentials, this::granted, this::adapterArmed, new OnlinePlaybackController.Player() {
             public void play(OnlinePlaybackController.Audio audio, java.util.function.BooleanSupplier active) throws Exception {
                 submit(audio, active, OnlinePlaybackController.QueueAction.PLAY);
@@ -209,11 +185,7 @@ public final class ExperimentalPlugin extends SpwPlugin {
         configListener = config -> {
             applySettings(config);
             boolean remember = true;
-            AccountLoginController a = biliLogin, b = neteaseLogin;
-            if (a != null) a.setRememberEnabled(remember);
-            if (b != null) b.setRememberEnabled(remember);
             if (qqmusicLogin != null) qqmusicLogin.setRememberEnabled(remember);
-            if(kugouLogin!=null)kugouLogin.setRememberEnabled(remember);
         };
         configManager.addConfigChangeListener(configListener);
     }
@@ -281,7 +253,6 @@ public final class ExperimentalPlugin extends SpwPlugin {
                     });
         } catch(ReflectiveOperationException | RuntimeException failure) {status="Saved playback recovery unavailable";}
         if(generation!=started || !granted())return;
-        ensurePlaybackVideo(started);
         supportReady=true;
         if(mediaIdentity==null) {
             try {
@@ -300,15 +271,27 @@ public final class ExperimentalPlugin extends SpwPlugin {
         LibraryController browser = library; if (browser != null) browser.accountChanged(platform);
         Salt1193DiagnosticRuntime currentRuntime = runtime;
         if (currentRuntime != null) currentRuntime.revokePlatform(MediaLease.Platform.valueOf(platform.name()));
-        if (platform == AccountPlatform.BILIBILI) {
-            BiliResolutionController resolver = bili;
-            if (resolver != null) resolver.invalidate("Bilibili account revision changed; old prepared resolution retired. Resolve explicitly again.");
-        } else if(platform==AccountPlatform.NETEASE) {
-            NeteaseResolutionController resolver = netease;
-            if (resolver != null) resolver.invalidate("NetEase account revision changed; old prepared resolution retired. Resolve explicitly again.");
+        AccountCredentials account = credentials(platform);
+        int vip = account == null ? 0 : account.profile().vipType();
+        if (vip > 0 && configManager != null) {
+            try {
+                ConfigHelper config = configManager.getConfig();
+                if ("standard".equals(config.get("qqmusic.quality", "standard"))) {
+                    String quality = vip >= 2 ? "master" : "lossless";
+                    config.set("qqmusic.quality", quality);
+                    if (config.save()) {
+                        applySettings(config);
+                        status = "已识别 QQ 音乐会员，自动切换至" + (vip >= 2 ? "臻品母带" : "无损") + "音质。";
+                        toast(status, WorkshopApi.Ui.ToastType.Success);
+                    }
+                }
+            } catch (RuntimeException ignored) { }
         }
     }
-    private AccountLoginController login(AccountPlatform platform) { return switch(platform) {case BILIBILI -> biliLogin;case NETEASE -> neteaseLogin;case QQMUSIC -> qqmusicLogin;case APPLEMUSIC -> appleMusicLogin;case KUGOU -> kugouLogin;}; }
+    private AccountLoginController login(AccountPlatform platform) {
+        if (platform != AccountPlatform.QQMUSIC) throw new IllegalArgumentException("Only QQ Music is supported");
+        return qqmusicLogin;
+    }
     private AccountCredentials credentials(AccountPlatform platform) { AccountLoginController controller = login(platform); return controller == null ? null : controller.credentials(); }
     private boolean adapterArmed() { Salt1193DiagnosticRuntime current = runtime; return current != null && !current.isClosed(); }
     private synchronized void ensureNativeUi() throws Exception {
@@ -329,31 +312,11 @@ public final class ExperimentalPlugin extends SpwPlugin {
         }
         status = "Salt native UI installed; playback support prepares in background.";
         boolean remember = true;
-        biliLogin.restoreOnStartup(remember);
-        neteaseLogin.restoreOnStartup(remember);
         qqmusicLogin.restoreOnStartup(remember);
-        appleMusicLogin.restoreOnStartup(remember);
-        kugouLogin.restoreOnStartup(remember);
-    }
-    private void ensurePlaybackVideo(Object owner) {
-        if(playbackVideo==null && savedTracks!=null && generation==owner && granted()) {
-            try {
-                var video=new io.github.yghfv.saltneri.plugin.ui.SaltVideoBindings(WorkshopApi.class.getClassLoader(),
-                        WorkshopApi.hookRegistrar(),()->generation==owner && granted(),
-                        (id,path)->savedTracks==null?null:savedTracks.find(id,path),this::credentials,
-                        text->toast(text,WorkshopApi.Ui.ToastType.Error),()->settings.videoResolution());
-                synchronized(this) {
-                    if(generation!=owner || !granted()){video.close();return;}
-                    playbackVideo=video;video.cacheLimit(settings.cacheBytes());playbackVideoFailure="";
-                }
-            } catch(Exception | LinkageError unavailable) {
-                playbackVideoFailure="; playback video unavailable: "+unavailable.getClass().getSimpleName();
-            }
-        }
     }
     private synchronized void openListeningDesk() throws Exception {
-        ensureNativeUi(); nativeUi.open(AccountPlatform.NETEASE);
-        status = "\u5df2\u8bf7\u6c42\u8fdb\u5165\u7f51\u6613\u4e91\uff1b\u9875\u9762\u51fa\u73b0\u540e\u9009\u62e9\u680f\u76ee\u3002\u4e0d\u6253\u5f00\u6d4f\u89c8\u5668\u3002";
+        ensureNativeUi(); nativeUi.open(AccountPlatform.QQMUSIC);
+        status = "\u5df2\u8bf7\u6c42\u8fdb\u5165 QQ \u97f3\u4e50\uff1b\u9875\u9762\u51fa\u73b0\u540e\u9009\u62e9\u680f\u76ee\u3002\u4e0d\u6253\u5f00\u6d4f\u89c8\u5668\u3002";
     }
     private synchronized void reinstallNativeUi() throws Exception {
         ensureNativeUi();
@@ -362,7 +325,6 @@ public final class ExperimentalPlugin extends SpwPlugin {
     public static void openSidebarSettings() {
         openSettings(io.github.yghfv.saltneri.plugin.ui.SettingsCatalog.Page.SIDEBAR);
     }
-    public static void openAutoSourceSettings() {openSettings(io.github.yghfv.saltneri.plugin.ui.SettingsCatalog.Page.AUTO_SOURCE);}
     public static void openQualitySettings() {openSettings(io.github.yghfv.saltneri.plugin.ui.SettingsCatalog.Page.QUALITY);}
     public static void openProxySettings() {openSettings(io.github.yghfv.saltneri.plugin.ui.SettingsCatalog.Page.PROXY);}
     public static void openHomeSettings() {openSettings(io.github.yghfv.saltneri.plugin.ui.SettingsCatalog.Page.HOME);}
@@ -382,7 +344,9 @@ public final class ExperimentalPlugin extends SpwPlugin {
         if (stopped || !granted()) throw new SecurityException("Experimental permission required");
         switch (operation) {
             case LOGIN -> login(platform).start(true);
+            case WX_LOGIN -> login(platform).startWechat(true);
             case WEB_LOGIN -> login(platform).startWebLogin(true);
+            case AUTO_COOKIE -> login(platform).startAutoCookie(true);
             case RESTORE -> restoreLogin(platform);
             case LOGOUT -> logout(platform);
             case CANCEL_LOGIN -> login(platform).cancelLogin();
@@ -402,10 +366,7 @@ public final class ExperimentalPlugin extends SpwPlugin {
     }
     private synchronized void cancelPendingLogins() {
         if (nativeUi != null) nativeUi.cancelPendingLogin(null);
-        if (biliLogin != null) biliLogin.cancelLogin(); if (neteaseLogin != null) neteaseLogin.cancelLogin();
         if (qqmusicLogin != null) qqmusicLogin.cancelLogin();
-        if(kugouLogin!=null)kugouLogin.cancelLogin();
-        if (appleMusicLogin != null) appleMusicLogin.cancelLogin();
         status = "Pending QR logins cancelled; verified memory accounts, if any, remain. Use explicit logout to remove them.";
     }
 
@@ -427,15 +388,11 @@ public final class ExperimentalPlugin extends SpwPlugin {
                 return OnlinePlaybackController.resolveAudio(account,entry.target(),account==null?"anonymous:saved:"+java.util.UUID.randomUUID():account.accountScope(),request,settings,ExperimentalPlugin.this::credentials);
             }
             public io.github.yghfv.saltneri.plugin.host.OnlineLyrics.Source lyrics(io.github.yghfv.saltneri.plugin.host.SavedTrackStore.Entry entry) {
-                return switch(entry.target().platform()) {
-                    case NETEASE -> request->new io.github.yghfv.saltneri.plugin.netease.NeteaseLyricsClient(credentials(AccountPlatform.NETEASE)).load(Long.parseLong(entry.target().id()),request);
-                    case QQMUSIC -> request->new io.github.yghfv.saltneri.plugin.qqmusic.QqMusicClient(credentials(AccountPlatform.QQMUSIC)).lyrics(io.github.yghfv.saltneri.plugin.qqmusic.QqMusicTarget.parse(entry.target().id()),request);
-                    case KUGOU -> request->new io.github.yghfv.saltneri.plugin.kugou.KugouClient(credentials(AccountPlatform.KUGOU)).lyrics(entry.target().id(),request);
-                    case BILIBILI, APPLEMUSIC -> null;
-                };
+                return request->new io.github.yghfv.saltneri.plugin.qqmusic.QqMusicClient(credentials(AccountPlatform.QQMUSIC))
+                        .lyrics(io.github.yghfv.saltneri.plugin.qqmusic.QqMusicTarget.parse(entry.target().id()),request);
             }
         });
-        status = "Experimental adapter armed. No audio enqueued. NetEase lyrics load only for owned playing items.";
+        status = "QQ Music adapter armed. No audio enqueued; lyrics load only for owned playing items.";
     }
 
     private synchronized void play() throws ReflectiveOperationException {
@@ -446,8 +403,6 @@ public final class ExperimentalPlugin extends SpwPlugin {
 
     private synchronized void disarm() {
         try {
-            if (bili != null) bili.invalidate("Bilibili operation cancelled; no platform audio played.");
-            if (netease != null) netease.invalidate("NetEase operation cancelled; no platform audio played.");
             if (online != null) online.invalidate("Experimental playback stopped; prepare again explicitly.");
             if (runtime != null) runtime.close();
         }
@@ -483,7 +438,6 @@ public final class ExperimentalPlugin extends SpwPlugin {
         diagnosticExport=null;
         if(exporter!=null) exporter.close();
         io.github.yghfv.saltneri.plugin.net.SourceProxySettings.reset();
-        if(playbackVideo!=null){playbackVideo.close();playbackVideo=null;}
         if(savedRecovery!=null) {savedRecovery.close();savedRecovery=null;}
         if(startupPreparation!=null) {startupPreparation.close();startupPreparation=null;}
         if(savedRestore!=null) {savedRestore.shutdownNow();savedRestore=null;}
@@ -498,13 +452,7 @@ public final class ExperimentalPlugin extends SpwPlugin {
                 if (library != null) { library.close(); library = null; }
                 if (online != null) { online.close(); online = null; }
                 if (savedTracks != null) {savedTracks.close();savedTracks=null;}
-                if (biliLogin != null) { biliLogin.close(); biliLogin = null; }
-                if (neteaseLogin != null) { neteaseLogin.close(); neteaseLogin = null; }
                 if (qqmusicLogin != null) { qqmusicLogin.close(); qqmusicLogin = null; }
-                if(kugouLogin!=null){kugouLogin.close();kugouLogin=null;}
-                if (appleMusicLogin != null) { appleMusicLogin.close(); appleMusicLogin = null; }
-                if (bili != null) { bili.close(); bili = null; }
-                if (netease != null) { netease.close(); netease = null; }
                 if (configManager != null && configListener != null) configManager.removeConfigChangeListener(configListener);
             } finally {
                 configManager = null; configListener = null;
@@ -524,18 +472,9 @@ public final class ExperimentalPlugin extends SpwPlugin {
         try {
             action.run(plugin);
             String detail = plugin.status;
-            BiliResolutionController bili = plugin.bili;
-            if (includeResolution && bili != null) detail += "\n" + bili.snapshot().status();
-            NeteaseResolutionController netease = plugin.netease;
-            if (includeResolution && netease != null) detail += "\n" + netease.snapshot().status();
             OnlinePlaybackController online = plugin.online;
             if (includeResolution && online != null) detail += "\n" + online.snapshot().get("status");
-            if (includeResolution) {
-                AccountLoginController biliAccount = plugin.biliLogin, neteaseAccount = plugin.neteaseLogin;
-                if (biliAccount != null) detail += "\nBilibili: " + biliAccount.snapshot().status();
-                if (neteaseAccount != null) detail += "\nNetEase: " + neteaseAccount.snapshot().status();
-                if (plugin.qqmusicLogin != null) detail += "\nQQ Music: " + plugin.qqmusicLogin.snapshot().status();
-            }
+            if (includeResolution && plugin.qqmusicLogin != null) detail += "\nQQ Music: " + plugin.qqmusicLogin.snapshot().status();
             toast(detail, WorkshopApi.Ui.ToastType.Warning);
         }
         catch (SecurityException denied) { toast("CLASS_TRANSFORM permission is required. The action was stopped.", WorkshopApi.Ui.ToastType.Error); }
@@ -551,9 +490,7 @@ public final class ExperimentalPlugin extends SpwPlugin {
         if (runtime != null && runtime.isClosed()) plugin.status = "Adapter closed, possibly due to permission revocation.";
         SaltNativeUi ui = plugin.nativeUi;
         plugin.status = (ui == null ? "Native UI: not installed" : ui.diagnostics())
-                + "\nBilibili=" + (plugin.biliLogin == null ? "OFF" : plugin.biliLogin.snapshot().phase().name())
-                + ", NetEase=" + (plugin.neteaseLogin == null ? "OFF" : plugin.neteaseLogin.snapshot().phase().name())
-                + ", QQMusic=" + (plugin.qqmusicLogin == null ? "OFF" : plugin.qqmusicLogin.snapshot().phase().name())
+                + "\nQQMusic=" + (plugin.qqmusicLogin == null ? "OFF" : plugin.qqmusicLogin.snapshot().phase().name())
                 + ", adapter=" + plugin.adapterArmed()
                 + "\nWindows media app: " + plugin.mediaIdentityStatus;
     }); }
@@ -585,7 +522,6 @@ public final class ExperimentalPlugin extends SpwPlugin {
         flags.put(Flag.HOST_MATCHED,hostProfile!=null && hostProfile.matched());
         flags.put(Flag.CLASS_TRANSFORM_GRANTED,granted());
         flags.put(Flag.ADAPTER_PRESENT,runtime!=null);
-        flags.put(Flag.VIDEO_PRESENT,playbackVideo!=null);
         SaltNativeUi ui=nativeUi;
         flags.put(Flag.UI_PRESENT,ui!=null);
         if(ui!=null) {
@@ -598,50 +534,22 @@ public final class ExperimentalPlugin extends SpwPlugin {
         }
         PlaybackSettings currentSettings=settings;
         counters.put(Counter.CACHE_MIB,currentSettings.cacheBytes()/PlaybackSettings.MIB);
-        counters.put(Counter.VIDEO_RESOLUTION,(long)currentSettings.videoResolution().height());
         for(AccountPlatform platform:AccountPlatform.values()) {
-            AccountLoginController account=switch(platform){case BILIBILI->biliLogin;case NETEASE->neteaseLogin;case QQMUSIC->qqmusicLogin;case APPLEMUSIC->appleMusicLogin;case KUGOU->kugouLogin;};
+            AccountLoginController account=qqmusicLogin;
             if(account!=null) phases.put(platform,account.diagnosticPhase());
         }
         var activation=nativeActivation;
         return new DiagnosticExport.State(getPluginContext().getPluginVersion(),getPluginContext().getSpwVersion(),flags,counters,phases,
                 activation==null?null:activation.snapshot());
     }
-    private synchronized void resolveBili() {
-        if (stopped || bili == null) throw new IllegalStateException("Plugin disabled");
-        if (!granted()) throw new SecurityException("CLASS_TRANSFORM not granted");
-        ConfigHelper config = configManager.getConfig();
-        bili.start(BiliTarget.parse(config.get("bili.target", "")), BiliAudioSelector.Quality.fromKey(config.get("bili.quality", "high")));
-        status = bili.snapshot().status();
-    }
-    public static void resolveBilibili() { action(ExperimentalPlugin::resolveBili); }
-    private synchronized void resolveNeteaseSong() {
-        if (stopped || netease == null) throw new IllegalStateException("Plugin disabled");
-        if (!granted()) throw new SecurityException("CLASS_TRANSFORM not granted");
-        ConfigHelper config = configManager.getConfig();
-        netease.start(NeteaseTarget.parse(config.get("netease.target", "")), NeteaseClient.Quality.fromKey(config.get("netease.quality", "standard")));
-        status = netease.snapshot().status();
-    }
-    public static void resolveNetease() { action(ExperimentalPlugin::resolveNeteaseSong); }
     public static void openLibrary() { action(ExperimentalPlugin::openListeningDesk); }
     public static void installNativeUi() { action(ExperimentalPlugin::reinstallNativeUi); }
-    public static void prepareBilibili() { action(plugin -> {
-        String target = plugin.configManager.getConfig().get("bili.target", ""); BiliTarget.parse(target);
-        plugin.online.prepare(new OnlinePlaybackController.Target(AccountPlatform.BILIBILI, target)); plugin.status = "Preparing Bilibili for explicit playback; no queue change.";
-    }); }
-    public static void prepareNetease() { action(plugin -> {
-        String target = plugin.configManager.getConfig().get("netease.target", ""); NeteaseTarget.parse(target);
-        plugin.online.prepare(new OnlinePlaybackController.Target(AccountPlatform.NETEASE, target)); plugin.status = "Preparing NetEase standard audio for explicit playback; no queue change.";
-    }); }
     public static void playPrepared() { action(plugin -> {
         plugin.online.play((String)plugin.online.snapshot().get("token")); plugin.status = (String)plugin.online.snapshot().get("status");
     }); }
-    public static void loginBilibili() { action(plugin -> plugin.startLogin(AccountPlatform.BILIBILI)); }
-    public static void loginNetease() { action(plugin -> plugin.startLogin(AccountPlatform.NETEASE)); }
-    public static void restoreBilibili() { action(plugin -> plugin.restoreLogin(AccountPlatform.BILIBILI)); }
-    public static void restoreNetease() { action(plugin -> plugin.restoreLogin(AccountPlatform.NETEASE)); }
-    public static void logoutBilibili() { action(plugin -> plugin.logout(AccountPlatform.BILIBILI)); }
-    public static void logoutNetease() { action(plugin -> plugin.logout(AccountPlatform.NETEASE)); }
+    public static void loginQqMusic() { action(plugin -> plugin.startLogin(AccountPlatform.QQMUSIC)); }
+    public static void restoreQqMusic() { action(plugin -> plugin.restoreLogin(AccountPlatform.QQMUSIC)); }
+    public static void logoutQqMusic() { action(plugin -> plugin.logout(AccountPlatform.QQMUSIC)); }
     public static void cancelLogins() { action(ExperimentalPlugin::cancelPendingLogins); }
     public static void armAdapter() { action(ExperimentalPlugin::arm); }
     public static void playTestTone() { action(ExperimentalPlugin::play); }
@@ -649,7 +557,6 @@ public final class ExperimentalPlugin extends SpwPlugin {
     public static void clearCache() { action(plugin -> {
         Salt1193DiagnosticRuntime current=plugin.runtime;
         if(current!=null) current.clearCache();
-        if(plugin.playbackVideo!=null)plugin.playbackVideo.clearCache();
-        plugin.status="已提交后台清理本插件音频和视频缓存，不清空播放队列或登录。";
+        plugin.status="已提交后台清理本插件音频缓存，不清空播放队列或登录。";
     }); }
 }

@@ -67,7 +67,7 @@ public final class SavedTrackSession implements AutoCloseable {
             }
             public boolean contains(String id) {
                 Binding found=binding(id);
-                return found!=null && found.entry.target().platform()!=AccountPlatform.APPLEMUSIC;
+                return found!=null && found.entry.target().platform()==AccountPlatform.QQMUSIC;
             }
             public URI resolve(String id,BooleanSupplier valid) throws Exception {
                 Binding binding=binding(id);if(binding==null)throw new java.util.concurrent.CancellationException();

@@ -47,14 +47,6 @@ public final class ScopedCookies {
         }
         prune(); if (entries.size() > 64) { entries.clear(); throw invalid(); }
     }
-    /** Only a confirmed NetEase refresh-token response can seed this credential. */
-    public synchronized void seedNeteaseRefresh(String token) throws IOException {
-        if (platform != AccountPlatform.NETEASE || !safeValue(token) || token.isBlank()) throw invalid();
-        if (value(URI.create("https://music.163.com/"), "MUSIC_U").isEmpty()) {
-            // NeriPlayer seeds confirmed refresh credentials as domain cookies, also covering the audio API.
-            accept(URI.create("https://music.163.com/"), List.of("MUSIC_U=" + token + "; Domain=music.163.com; Path=/; Secure; Max-Age=2592000"));
-        }
-    }
     public synchronized String header(URI target) throws IOException {
         requireSource(target); prune(); String path = target.getPath().isEmpty() ? "/" : target.getPath();
         String header = entries.stream().filter(e -> matchesHost(target.getHost(), e.domain(), e.hostOnly()) && matchesPath(path, e.path()))
