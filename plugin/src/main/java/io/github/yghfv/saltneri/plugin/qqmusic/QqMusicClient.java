@@ -1,7 +1,6 @@
 package io.github.yghfv.saltneri.plugin.qqmusic;
 
-/* Song/quality/vkey mapping adapted from NeriPlayer QQMusicClient (GPL-3.0-or-later).
- * Never asks for RS02 previews or retries a login/risk-control rejection. */
+/* Song/quality/vkey mapping adapted from NeriPlayer QQMusicClient (GPL-3.0-or-later). */
 
 import io.github.yghfv.saltneri.core.TrackKey;
 import io.github.yghfv.saltneri.plugin.auth.*;
@@ -17,17 +16,19 @@ import static io.github.yghfv.saltneri.plugin.qqmusic.QqMusicHttp.*;
 
 public final class QqMusicClient {
     public enum Quality {
-        STANDARD("standard","M500","mp3",-1,false), HIGHER("higher","O600","ogg",-1,false),
-        HIGH("exhigh","O800","ogg",-1,false), LOSSLESS("lossless","F000","flac",-1,false),
-        HIRES("hires","Q000","flac",4,true), ATMOS51("atmos51","Q001","flac",-1,true),
-        ATMOS71("atmos71","Q003","ogg",24,true), DOLBY("dolby","D004","mp4",-1,true),
-        DTSX("dtsx","DT03","mp4",30,true), MASTER("master","AI00","flac",3,true);
-        private final String key,prefix,extension;
+        STANDARD("standard","标准 128K","M500","mp3",-1,false), HIGHER("higher","较高 192K","O600","ogg",-1,false),
+        HIGH("exhigh","极高 320K","O800","ogg",-1,false), LOSSLESS("lossless","无损","F000","flac",-1,false),
+        HIRES("hires","Hi-Res","Q000","flac",4,true), ATMOS51("atmos51","臻品全景声 5.1","Q001","flac",-1,true),
+        ATMOS71("atmos71","臻品全景声 7.1","Q003","ogg",24,true), DOLBY("dolby","杜比","D004","mp4",-1,true),
+        DTSX("dtsx","DTS:X","DT03","mp4",30,true), MASTER("master","臻品母带","AI00","flac",3,true);
+        private final String key,label,prefix,extension;
         private final int version;
         private final boolean mediaOnly;
-        Quality(String key,String prefix,String extension,int version,boolean mediaOnly) {this.key=key;this.prefix=prefix;this.extension=extension;this.version=version;this.mediaOnly=mediaOnly;}
+        Quality(String key,String label,String prefix,String extension,int version,boolean mediaOnly) {this.key=key;this.label=label;this.prefix=prefix;this.extension=extension;this.version=version;this.mediaOnly=mediaOnly;}
         public String key() {return key;}
-        public static Quality fromKey(String key) {for(var q:values())if(q.key.equals(key))return q;return STANDARD;}
+        public String label() {return label;}
+        public static Quality find(String key) {for(var q:values())if(q.key.equals(key))return q;return null;}
+        public static Quality fromKey(String key) {return Objects.requireNonNullElse(find(key),STANDARD);}
         List<Quality> fallbacks() {
             return switch(this) {
                 case STANDARD -> List.of(STANDARD);
@@ -49,7 +50,10 @@ public final class QqMusicClient {
     }
     public record Song(String mid,String mediaMid,Metadata metadata,URI cover,long duration,Map<String,Object> raw) { }
     private record AudioFormat(String prefix,String extension,long length) { }
-    public record Resolved(TrackKey key,Metadata metadata,URI coverCandidate,long durationMillis,String quality,MediaLease lease,Instant expiresAt,boolean trial) {
+    public record Resolved(TrackKey key,Metadata metadata,URI coverCandidate,long durationMillis,String quality,MediaLease lease,Instant expiresAt,boolean trial,String extension) {
+        public Resolved(TrackKey key,Metadata metadata,URI coverCandidate,long durationMillis,String quality,MediaLease lease,Instant expiresAt,boolean trial) {
+            this(key,metadata,coverCandidate,durationMillis,quality,lease,expiresAt,trial,"");
+        }
         public Resolved(TrackKey key,Metadata metadata,URI coverCandidate,long durationMillis,String quality,MediaLease lease,Instant expiresAt) {
             this(key,metadata,coverCandidate,durationMillis,quality,lease,expiresAt,false);
         }
@@ -70,11 +74,17 @@ public final class QqMusicClient {
         return song;
     }
     public Resolved resolve(QqMusicTarget target,Quality preferred,String scope,RequestScope request) throws IOException {
+        return resolve(target,preferred.fallbacks(),true,scope,request);
+    }
+    public Resolved resolveDownload(QqMusicTarget target,Quality quality,String scope,RequestScope request) throws IOException {
+        return resolve(target,List.of(quality),false,scope,request);
+    }
+    private Resolved resolve(QqMusicTarget target,List<Quality> qualities,boolean allowTrial,String scope,RequestScope request) throws IOException {
         if(scope==null || scope.isBlank() || account!=null && !scope.equals(account.accountScope())) throw new IOException("QQ account scope mismatch");
         if(account!=null) try(var verifier=new QqMusicQrClient(clock,http)) {var verified=verifier.verify(account,request);verified.retire();}
         Song song=song(target,request);String guid=Long.toString(1_000_000_000L+new java.security.SecureRandom().nextInt(1_000_000_000));
         MediaRangeProbe.Rejected missingMedia=null;boolean vipOnly=false;
-        for(Quality quality:preferred.fallbacks()) {
+        for(Quality quality:qualities) {
             request.check();
             String media=song.mediaMid();
             if(quality.version>=0) {
@@ -131,11 +141,11 @@ public final class QqMusicClient {
                 request.check();
                 var lease=new MediaLease(MediaLease.Platform.QQMUSIC,probe.uri(),headers,scope,probe.expiresAt(),probe.length());
                 if(account!=null)lease=lease.bindTo(scope,account::isActive);
-                return new Resolved(TrackKey.qqmusic(target.mid()),song.metadata(),song.cover(),song.duration(),quality.key(),lease,probe.expiresAt());
+                return new Resolved(TrackKey.qqmusic(target.mid()),song.metadata(),song.cover(),song.duration(),quality.key(),lease,probe.expiresAt(),false,format.extension());
             }
         }
-        if(account!=null && (vipOnly || missingMedia==null)) {
-            Resolved trial=trial(song,preferred,scope,request);
+        if(allowTrial && account!=null && (vipOnly || missingMedia==null)) {
+            Resolved trial=trial(song,scope,request);
             if(trial!=null)return trial;
         }
         if(missingMedia!=null)throw missingMedia;
@@ -156,7 +166,7 @@ public final class QqMusicClient {
         return http.call("music.vkey.GetVkey","UrlGetVkey",authenticated,account,request);
     }
     /** 30-second RS02 preview for accounts without full-track permission, as QMQ does. */
-    private Resolved trial(Song song,Quality preferred,String scope,RequestScope request) throws IOException {
+    private Resolved trial(Song song,String scope,RequestScope request) throws IOException {
         String media=song.mediaMid();String filename="RS02"+media+".mp3";String guid=Long.toString(1_000_000_000L+new java.security.SecureRandom().nextInt(1_000_000_000));
         Map<String,Object> parameters=new LinkedHashMap<>();
         parameters.put("filename",List.of(filename));parameters.put("guid",guid);
@@ -190,7 +200,7 @@ public final class QqMusicClient {
                         address->opener.open(address,null),request,()->{request.check();if(account!=null && !account.isActive())throw new java.util.concurrent.CancellationException();});
                 var lease=new MediaLease(MediaLease.Platform.QQMUSIC,probe.uri(),headers,scope,probe.expiresAt(),probe.length());
                 if(account!=null)lease=lease.bindTo(scope,account::isActive);
-                return new Resolved(TrackKey.qqmusic(song.mid()),song.metadata(),song.cover(),song.duration(),"trial",lease,probe.expiresAt(),true);
+                return new Resolved(TrackKey.qqmusic(song.mid()),song.metadata(),song.cover(),song.duration(),"trial",lease,probe.expiresAt(),true,"mp3");
             } catch(MediaRangeProbe.Rejected rejected) {if(rejected.status()!=404 && rejected.status()!=410)throw rejected;request.check();}
         }
         return null;

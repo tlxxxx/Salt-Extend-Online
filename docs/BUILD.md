@@ -25,10 +25,11 @@ python scripts/verify-project.py
 
 ## 当前契约测试
 
-`scripts/contract-tests.json` 只保留 QQ 连接、歌词与扫码协议三项：
+`scripts/contract-tests.json` 登记以下契约测试。
 
-- `QqMusicContractTest`：歌曲/歌单/音质/完整音轨/vkey/封面；
-- `QqMusicLyricsContractTest`：QRC/LRC/翻译/边界；
-- `QqMusicQrContractTest`：QQ 扫码/OAuth/Cookie/会话。
+- `QqMusicContractTest` 检查歌曲、歌单、音质、完整音轨、vkey、封面和队列音质持久化。
+- `QqMusicLyricsContractTest` 检查 QRC、LRC、翻译和边界情况。
+- `QqMusicQrContractTest` 检查 QQ 扫码、OAuth、Cookie 和会话。
+- `MediaDownloadContractTest` 检查分段写入、同名文件保留、错误响应和取消清理。
 
 全部使用合成 HTTP fixture，不访问真实账号或平台媒体。

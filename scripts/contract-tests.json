@@ -8,6 +8,7 @@
   "tests": [
     {"class":"io.github.yghfv.saltneri.plugin.qqmusic.QqMusicContractTest","baseOnly":false,"offline":false},
     {"class":"io.github.yghfv.saltneri.plugin.qqmusic.QqMusicLyricsContractTest","baseOnly":false,"offline":false},
-    {"class":"io.github.yghfv.saltneri.plugin.auth.QqMusicQrContractTest","baseOnly":false,"offline":false}
+    {"class":"io.github.yghfv.saltneri.plugin.auth.QqMusicQrContractTest","baseOnly":false,"offline":false},
+    {"class":"io.github.yghfv.saltneri.plugin.transport.MediaDownloadContractTest","baseOnly":false,"offline":false}
   ]
 }

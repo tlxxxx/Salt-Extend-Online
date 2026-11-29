@@ -131,6 +131,12 @@ public final class QqMusicContractTest {
     private static QqMusicClient.Resolved resolve(Fixture f,AccountCredentials a,QqMusicClient.Quality q) throws IOException {
         try(var r=new RequestScope(()->true)) {return f.client(a).resolve(QqMusicTarget.parse(MID),q,a==null?"anonymous-fixture":a.accountScope(),r);}
     }
+    private static QqMusicClient.Resolved download(Fixture fixture,AccountCredentials account,QqMusicClient.Quality quality) throws IOException {
+        try(var request=new RequestScope(()->true)) {
+            return fixture.client(account).resolveDownload(QqMusicTarget.parse(MID),quality,
+                    account==null?"anonymous-download":account.accountScope(),request);
+        }
+    }
     public static void main(String[] args) throws Exception {
         check(TrackKey.qqmusic(MID).stableId().equals("qqmusic:song:"+MID));
         var albumless=new LinkedHashMap<String,Object>(song(0));
@@ -193,6 +199,19 @@ public final class QqMusicContractTest {
             fails(()->MediaLease.requireTarget(MediaLease.Platform.QQMUSIC,URI.create("https://"+host+"/media.mp3")));
         f=new Fixture();f.denyHigh=1;check(resolve(f,null,QqMusicClient.Quality.LOSSLESS).quality().equals("standard"));
         check(f.bodies.stream().filter(b->textUnchecked(b).contains("Vkey")).count()==3);
+        var exactDownload=new Fixture();
+        var losslessDownload=download(exactDownload,null,QqMusicClient.Quality.LOSSLESS);
+        check(losslessDownload.quality().equals("lossless") && losslessDownload.extension().equals("flac") && !losslessDownload.trial());
+        try(var a=new AutoCloseableAccount(account())) {
+            var unavailableDownload=new Fixture();unavailableDownload.denyHigh=1;
+            try {
+                download(unavailableDownload,a.value,QqMusicClient.Quality.LOSSLESS);
+                throw new AssertionError("Download must not fall back to a lower quality or a trial");
+            } catch(QqMusicClient.TrackUnavailable expected) {
+                check(unavailableDownload.bodies.stream().filter(b->textUnchecked(b).contains("Vkey")).count()==1);
+                check(unavailableDownload.bodies.stream().noneMatch(b->textUnchecked(b).contains("RS02")));
+            }
+        }
         // Official vkeys may name encodings missing from the CDN: mirrors first, then quality.
         var missingHigh=new Fixture();missingHigh.allQualities=true;
         missingHigh.mediaStatuses.put("F000",404);missingHigh.mediaStatuses.put("O800",410);
@@ -295,8 +314,20 @@ public final class QqMusicContractTest {
         var logical=new OnlinePlaybackController.Target(AccountPlatform.QQMUSIC,MID);
         Path root=Files.createTempDirectory("salt-qq-store-");
         try {
-            try(var store=new SavedTrackStore(root)) {store.save(logical,new Catalog.Item(Catalog.Kind.TRACK,MID,"Title","Manual Artist",120000,true));}
-            try(var store=new SavedTrackStore(root)) {var saved=store.entries().getFirst();check(saved.target().equals(logical) && saved.artist().equals("Manual Artist"));}
+            var row=new Catalog.Item(Catalog.Kind.TRACK,MID,"Title","Manual Artist",120000,true);
+            String defaultId,losslessId;
+            try(var store=new SavedTrackStore(root)) {
+                defaultId=store.save(logical,row).id();
+                losslessId=store.save(logical,row,QqMusicClient.Quality.LOSSLESS).id();
+                check(!defaultId.equals(losslessId));
+                check(store.save(logical,row,QqMusicClient.Quality.LOSSLESS).id().equals(losslessId));
+            }
+            try(var store=new SavedTrackStore(root)) {
+                check(store.entries().size()==2 && store.entries().stream().allMatch(
+                        saved->saved.target().equals(logical) && saved.artist().equals("Manual Artist")));
+                check(store.entries().stream().anyMatch(saved->saved.id().equals(defaultId) && saved.quality()==null));
+                check(store.entries().stream().anyMatch(saved->saved.id().equals(losslessId) && saved.quality()==QqMusicClient.Quality.LOSSLESS));
+            }
         } finally {
             try(var paths=Files.walk(root)) {for(var p:paths.sorted(Comparator.reverseOrder()).toList())if(p.toAbsolutePath().normalize().startsWith(root.toAbsolutePath().normalize()))Files.deleteIfExists(p);}
         }

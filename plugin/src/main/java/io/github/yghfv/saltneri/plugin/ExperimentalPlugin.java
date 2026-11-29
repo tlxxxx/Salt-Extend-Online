@@ -41,6 +41,7 @@ public final class ExperimentalPlugin extends SpwPlugin {
     private Consumer<ConfigHelper> configListener;
     private volatile AccountLoginController qqmusicLogin;
     private volatile OnlinePlaybackController online;
+    private TrackDownloadController downloads;
     private volatile LibraryController library;
     private volatile SaltNativeUi nativeUi;
     private NativeDesk desk;
@@ -149,6 +150,10 @@ public final class ExperimentalPlugin extends SpwPlugin {
             Salt1193DiagnosticRuntime current = runtime;
             if (current == null || current.isClosed()) throw new IllegalStateException("Arm the adapter first");
             current.submitOnline(audio,activeAccount,action);
+            String notice=audio.selectedQualityNotice();
+            if(!notice.isEmpty() && activeAccount.getAsBoolean()) javax.swing.SwingUtilities.invokeLater(()->{
+                if(activeAccount.getAsBoolean()) toast(notice,WorkshopApi.Ui.ToastType.Warning);
+            });
             }
         },()->settings);
         OnlinePlaybackController startedOnline = online;
@@ -168,6 +173,13 @@ public final class ExperimentalPlugin extends SpwPlugin {
             }
         });
         desk.errorToast(text -> toast(text,WorkshopApi.Ui.ToastType.Error));
+        var downloadDirectory=java.nio.file.Path.of(System.getProperty("user.home"),"Downloads","Salt-Extend-Online");
+        downloads=new TrackDownloadController(downloadDirectory,this::credentials,()->generation==started && granted(),
+                (message,success)->javax.swing.SwingUtilities.invokeLater(()->{
+                    if(generation==started && granted())
+                        toast(message,success?WorkshopApi.Ui.ToastType.Success:WorkshopApi.Ui.ToastType.Error);
+                }));
+        desk.downloads(downloads);
         platformPlaylists=new PlatformPlaylistController(new PlatformPlaylistGateway(),this::credentials,
                 ()->generation==started && granted(),library::currentRow,library::playlistsChanged,
                 text->toast(text,text.startsWith("已")?WorkshopApi.Ui.ToastType.Success:WorkshopApi.Ui.ToastType.Error));
@@ -385,7 +397,7 @@ public final class ExperimentalPlugin extends SpwPlugin {
             public Object revision(AccountPlatform platform) {return java.util.Arrays.asList(credentials(platform),settings.qualityKey());}
             public OnlinePlaybackController.Audio resolve(io.github.yghfv.saltneri.plugin.host.SavedTrackStore.Entry entry,io.github.yghfv.saltneri.plugin.net.RequestScope request) throws Exception {
                 AccountCredentials account=credentials(entry.target().platform());
-                return OnlinePlaybackController.resolveAudio(account,entry.target(),account==null?"anonymous:saved:"+java.util.UUID.randomUUID():account.accountScope(),request,settings,ExperimentalPlugin.this::credentials);
+                return OnlinePlaybackController.resolveAudio(account,entry.target(),account==null?"anonymous:saved:"+java.util.UUID.randomUUID():account.accountScope(),request,settings,entry.quality());
             }
             public io.github.yghfv.saltneri.plugin.host.OnlineLyrics.Source lyrics(io.github.yghfv.saltneri.plugin.host.SavedTrackStore.Entry entry) {
                 return request->new io.github.yghfv.saltneri.plugin.qqmusic.QqMusicClient(credentials(AccountPlatform.QQMUSIC))
@@ -434,6 +446,7 @@ public final class ExperimentalPlugin extends SpwPlugin {
         }
     }
     private void cleanup() {
+        if(downloads!=null) {downloads.close();downloads=null;}
         DiagnosticExport exporter=diagnosticExport;
         diagnosticExport=null;
         if(exporter!=null) exporter.close();

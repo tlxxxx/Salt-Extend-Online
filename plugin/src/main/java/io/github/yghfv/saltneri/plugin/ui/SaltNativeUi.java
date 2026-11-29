@@ -416,11 +416,22 @@ public final class SaltNativeUi implements AutoCloseable {
                                  java.util.function.Consumer<String> save,
                                  io.github.yghfv.saltneri.plugin.library.PlatformPlaylistController.Snapshot favorites,
                                  java.util.function.Consumer<String> favorite,Composer composer) {
+        trackContextMenu(position,dismiss,select,playlists,save,favorites,favorite,null,null,composer);
+    }
+    public void trackContextMenu(androidx.compose.ui.window.PopupPositionProvider position, Function0<kotlin.Unit> dismiss,
+                                 java.util.function.Consumer<io.github.yghfv.saltneri.plugin.library.OnlinePlaybackController.QueueAction> select,
+                                 io.github.yghfv.saltneri.plugin.library.SavedPlaylistController.Snapshot playlists,
+                                 java.util.function.Consumer<String> save,
+                                 io.github.yghfv.saltneri.plugin.library.PlatformPlaylistController.Snapshot favorites,
+                                 java.util.function.Consumer<String> favorite,
+                                 java.util.function.Consumer<io.github.yghfv.saltneri.plugin.qqmusic.QqMusicClient.Quality> playQuality,
+                                 java.util.function.Consumer<io.github.yghfv.saltneri.plugin.qqmusic.QqMusicClient.Quality> download,
+                                 Composer composer) {
         contextMenu.menu(position, dismiss, select, playlists, save, ()->{
             if(!available() || navigator==null) throw new IllegalStateException("Navigation unavailable");
             try {invoke(navigate,navigator,Class.forName("com.xuncorp.voxzen.ui.navigation.ScreenRoute$NewPlaylist",true,navigate.getDeclaringClass().getClassLoader()).getField("INSTANCE").get(null));}
             catch(ReflectiveOperationException failure) {throw new IllegalStateException("Native new playlist unavailable",failure);}
-        },favorites,favorite,composer);
+        },favorites,favorite,playQuality,download,composer);
     }
     public void onlinePlaylistContextMenu(androidx.compose.ui.window.PopupPositionProvider position,Function0<kotlin.Unit> dismiss,
                                           Runnable play,Runnable subscribe,

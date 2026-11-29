@@ -3,6 +3,7 @@ package io.github.yghfv.saltneri.plugin.ui;
 import androidx.compose.runtime.Composer;
 import androidx.compose.ui.window.PopupPositionProvider;
 import io.github.yghfv.saltneri.plugin.library.OnlinePlaybackController.QueueAction;
+import io.github.yghfv.saltneri.plugin.qqmusic.QqMusicClient.Quality;
 import java.lang.reflect.Method;
 import java.util.function.Consumer;
 import kotlin.Unit;
@@ -39,7 +40,7 @@ final class SaltContextMenuBindings {
               io.github.yghfv.saltneri.plugin.library.SavedPlaylistController.Snapshot playlists,
               Consumer<String> save,Runnable create,
               io.github.yghfv.saltneri.plugin.library.PlatformPlaylistController.Snapshot favorites,
-              Consumer<String> favorite,Composer composer) {
+              Consumer<String> favorite,Consumer<Quality> playQuality,Consumer<Quality> download,Composer composer) {
         Function1<Object, Unit> children = scope -> {
             QueueAction[] actions = {QueueAction.AFTER_CURRENT, QueueAction.AFTER_LAST_ADDED, QueueAction.AT_QUEUE_END};
             for (int index = 0; index < actions.length; index++) {
@@ -61,6 +62,8 @@ final class SaltContextMenuBindings {
             return Unit.INSTANCE;
         };
         Function1<Object, Unit> content = scope -> {
+            if (playQuality!=null) qualityMenu(scope,dismiss,"选择音质播放",playQuality);
+            if (download!=null) qualityMenu(scope,dismiss,"下载歌曲",download);
             invoke(submenu, scope, children, true, insertion);
             invoke(submenu,scope,playlistChildren,true,addToPlaylist);
             if(favorites!=null)invoke(submenu,scope,(Function1<Object,Unit>)childScope->{
@@ -74,6 +77,20 @@ final class SaltContextMenuBindings {
             return Unit.INSTANCE;
         };
         invoke(popup, null, position, dismiss, content, composer, 0, 0);
+    }
+    private void qualityMenu(Object scope, Function0<Unit> dismiss, String title, Consumer<Quality> action) {
+        Function1<Object,Unit> children = submenuScope -> {
+            for (Quality quality : Quality.values()) {
+                Function0<Unit> click = () -> {
+                    dismiss.invoke();
+                    action.accept(quality);
+                    return Unit.INSTANCE;
+                };
+                invoke(item,submenuScope,click,true,label(quality.label()));
+            }
+            return Unit.INSTANCE;
+        };
+        invoke(submenu,scope,children,true,label(title));
     }
     void playlistMenu(PopupPositionProvider position,Function0<Unit> dismiss,Runnable play,Runnable subscribe,
                       io.github.yghfv.saltneri.plugin.library.PlatformPlaylistController.Snapshot state,Composer composer) {

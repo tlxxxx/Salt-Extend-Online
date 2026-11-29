@@ -657,7 +657,9 @@ private fun CatalogRow(ui: SaltNativeUi,platform: AccountPlatform,row: Map<*,*>,
         ui.trackContextMenu(rememberCursorPositionProvider(), {menu=false}, {position ->
             action {ui.desk().insertRow(token,position)}
         }, playlists, {playlist -> action {ui.desk().addToPlaylist(token,playlist)}},
-            favorites,{playlist->action {ui.desk().favoriteRow(token,playlist)}}, currentComposer)
+            favorites,{playlist->action {ui.desk().favoriteRow(token,playlist)}},
+            {quality->action {ui.desk().playRow(token,quality)}},
+            {quality->action {ui.desk().downloadRow(token,quality)}}, currentComposer)
     } else if(menu && !track && row["enabled"]==true) {
         ui.onlinePlaylistContextMenu(rememberCursorPositionProvider(),{menu=false},
             {action {ui.desk().playPlaylist(token);memory.localSearch=false;memory.localText=""}},

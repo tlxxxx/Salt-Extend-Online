@@ -6,6 +6,9 @@ import io.github.yghfv.saltneri.plugin.PlaybackSettings;
 import io.github.yghfv.saltneri.plugin.net.PlatformResolutionController;
 import io.github.yghfv.saltneri.plugin.host.Salt1193PlaybackSession.Metadata;
 import io.github.yghfv.saltneri.plugin.transport.MediaLease;
+import io.github.yghfv.saltneri.plugin.qqmusic.QqMusicClient;
+import io.github.yghfv.saltneri.plugin.qqmusic.QqMusicClient.Quality;
+import io.github.yghfv.saltneri.plugin.qqmusic.QqMusicTarget;
 import java.io.IOException;
 import java.time.Clock;
 import java.time.Instant;
@@ -17,9 +20,14 @@ import java.util.concurrent.*;
 public final class OnlinePlaybackController implements AutoCloseable {
     public record Target(AccountPlatform platform, String id) { }
     public record Audio(TrackKey key, Metadata metadata, MediaLease lease, Instant expiresAt, Target target, TrackKey sourceKey,
-                        java.net.URI coverSource, io.github.yghfv.saltneri.plugin.ui.CoverMode coverMode) {
+                        java.net.URI coverSource, io.github.yghfv.saltneri.plugin.ui.CoverMode coverMode,
+                        Quality preferredQuality, String resolvedQuality) {
+        public Audio(TrackKey key, Metadata metadata, MediaLease lease, Instant expiresAt, Target target, TrackKey sourceKey,
+                     java.net.URI coverSource, io.github.yghfv.saltneri.plugin.ui.CoverMode coverMode) {
+            this(key,metadata,lease,expiresAt,target,sourceKey,coverSource,coverMode,null,"");
+        }
         public Audio(TrackKey key, Metadata metadata, MediaLease lease, Instant expiresAt, Target target, TrackKey sourceKey) {
-            this(key,metadata,lease,expiresAt,target,sourceKey,null,io.github.yghfv.saltneri.plugin.ui.CoverMode.FIT);
+            this(key,metadata,lease,expiresAt,target,sourceKey,null,io.github.yghfv.saltneri.plugin.ui.CoverMode.FIT,null,"");
         }
         public Audio {
             coverSource=CoverSource.original(coverSource);
@@ -27,7 +35,16 @@ public final class OnlinePlaybackController implements AutoCloseable {
         }
         public Audio(TrackKey key, Metadata metadata, MediaLease lease, Instant expiresAt, Target target) {this(key,metadata,lease,expiresAt,target,key);}
         public Audio(TrackKey key, Metadata metadata, MediaLease lease, Instant expiresAt) { this(key,metadata,lease,expiresAt,null); }
-        public static Audio from(io.github.yghfv.saltneri.plugin.qqmusic.QqMusicClient.Resolved r) {return new Audio(r.key(),r.metadata(),r.lease(),r.expiresAt());}
+        public static Audio from(QqMusicClient.Resolved r) {return from(r,null,null);}
+        static Audio from(QqMusicClient.Resolved r, Target target, Quality preferredQuality) {
+            return new Audio(r.key(),r.metadata(),r.lease(),r.expiresAt(),target,r.key(),null,null,preferredQuality,r.quality());
+        }
+        public String selectedQualityNotice() {
+            if (preferredQuality == null || preferredQuality.key().equals(resolvedQuality)) return "";
+            if ("trial".equals(resolvedQuality)) return "当前账号仅可播放 30 秒试听。";
+            Quality actual = Quality.find(resolvedQuality);
+            return actual == null ? "" : "所选音质不可用，已改用" + actual.label() + "播放。";
+        }
         public boolean transportMatches() {
             return sourceKey!=null && sourceKey.platform().name().equals(lease.platform().name())
                     && lease.isActive() && sourceKey.equals(key);
@@ -68,7 +85,7 @@ public final class OnlinePlaybackController implements AutoCloseable {
     private OnlinePlaybackController(Function<AccountPlatform, AccountCredentials> accounts, BooleanSupplier authorized, BooleanSupplier armed,
                                     Player player, Clock clock, Function<AccountCredentials, PlatformResolutionController.Resolver<Target, String, Audio>> testResolver, Supplier<PlaybackSettings> settings) {
         this.accounts = accounts; this.authorized = authorized; this.armed = armed; this.player = player;
-        resolver = new PlatformResolutionController<>("Online", account -> testResolver == null ? (target, quality, scope, request) -> resolveAudio(account,target,scope,request,settings.get(),accounts)
+        resolver = new PlatformResolutionController<>("Online", account -> testResolver == null ? (target, quality, scope, request) -> resolveAudio(account,target,scope,request,settings.get(),Quality.find(quality))
             : testResolver.apply(account), () -> accounts.apply(platform), authorized, clock, Audio::expiresAt,
                 audio -> "\u97f3\u8f68\u5df2\u51c6\u5907\uff0c\u5c1a\u672a\u64ad\u653e\u3002",
                 error -> "音轨加载失败 ["+playbackFailureReason(error)+"]");
@@ -85,14 +102,21 @@ public final class OnlinePlaybackController implements AutoCloseable {
             return resolveAudio(account,target,scope,request,PlaybackSettings.DEFAULT);
     }
     public static Audio resolveAudio(AccountCredentials account, Target target, String scope, io.github.yghfv.saltneri.plugin.net.RequestScope request, PlaybackSettings settings) throws Exception {
-            return resolveAudio(account,target,scope,request,settings,p->null);
+        return resolveAudio(account,target,scope,request,settings,(Quality)null);
     }
     public static Audio resolveAudio(AccountCredentials account, Target target, String scope, io.github.yghfv.saltneri.plugin.net.RequestScope request, PlaybackSettings settings,Function<AccountPlatform,AccountCredentials> accounts) throws Exception {
-            if(target.platform()!=AccountPlatform.QQMUSIC) throw new IOException("Only QQ Music is supported");
-            var resolved=new io.github.yghfv.saltneri.plugin.qqmusic.QqMusicClient(account).resolve(
-                    io.github.yghfv.saltneri.plugin.qqmusic.QqMusicTarget.parse(target.id()),settings.qqmusic(),scope,request);
-            Audio audio=withCover(Audio.from(resolved),resolved.coverCandidate(),request,settings.coverMode());
-            return new Audio(audio.key(),audio.metadata(),audio.lease(),audio.expiresAt(),target,audio.sourceKey(),audio.coverSource(),audio.coverMode());
+        return resolveAudio(account,target,scope,request,settings);
+    }
+    public static Audio resolveAudio(AccountCredentials account, Target target, String scope, io.github.yghfv.saltneri.plugin.net.RequestScope request, PlaybackSettings settings, Quality preferredQuality) throws Exception {
+        if(target.platform()!=AccountPlatform.QQMUSIC) throw new IOException("Only QQ Music is supported");
+        Quality quality = preferredQuality == null ? settings.qqmusic() : preferredQuality;
+        var resolved = new QqMusicClient(account).resolve(QqMusicTarget.parse(target.id()),quality,scope,request);
+        try {
+            return withCover(Audio.from(resolved,target,preferredQuality),resolved.coverCandidate(),request,settings.coverMode());
+        } catch (RuntimeException | Error failure) {
+            resolved.lease().release();
+            throw failure;
+        }
     }
     @FunctionalInterface public interface PlaylistPlayer { void play(LibraryController.Playlist list, BooleanSupplier active) throws Exception; }
     public synchronized void playPlaylist(LibraryController.Playlist list, Runnable setup, PlaylistPlayer submit) {
@@ -132,17 +156,20 @@ public final class OnlinePlaybackController implements AutoCloseable {
     static Audio withCover(Audio audio, java.net.URI source, io.github.yghfv.saltneri.plugin.net.RequestScope request, io.github.yghfv.saltneri.plugin.ui.CoverMode mode) {
         source=CoverSource.original(source);
         if (source == null) return audio;
-        Audio pending=new Audio(audio.key(),audio.metadata(),audio.lease(),audio.expiresAt(),audio.target(),audio.sourceKey(),source,mode);
+        Audio pending=new Audio(audio.key(),audio.metadata(),audio.lease(),audio.expiresAt(),audio.target(),audio.sourceKey(),source,mode,audio.preferredQuality(),audio.resolvedQuality());
         try (var images = new io.github.yghfv.saltneri.plugin.ui.CoverLoader();
              var coverRequest = new io.github.yghfv.saltneri.plugin.net.RequestScope(() -> { request.check(); return true; }, 3000)) {
             byte[] png = images.loadPlayback(source, coverRequest,mode);
             Metadata old = audio.metadata();
-            return new Audio(audio.key(), new Metadata(old.title(), old.artist(), old.album(), old.albumArtist(), png), audio.lease(), audio.expiresAt(),audio.target(),audio.sourceKey(),source,mode);
+            return new Audio(audio.key(), new Metadata(old.title(), old.artist(), old.album(), old.albumArtist(), png), audio.lease(), audio.expiresAt(),audio.target(),audio.sourceKey(),source,mode,audio.preferredQuality(),audio.resolvedQuality());
         } catch (java.io.IOException | RuntimeException ignored) { request.check(); return pending; }
     }
     public synchronized void prepare(Target target) {
+        prepare(target,null);
+    }
+    private void prepare(Target target, Quality quality) {
         invalidate("Preparing selected track; no queue changes."); platform = target.platform(); selected = accounts.apply(platform);
-        token = UUID.randomUUID().toString(); consumed = false; resolver.start(target, "default");
+        token = UUID.randomUUID().toString(); consumed = false; resolver.start(target, quality == null ? "default" : quality.key());
     }
     public synchronized java.util.Map<String, Object> snapshot() {
         var state = resolver.snapshot(); Audio audio = state.resolved();
@@ -152,14 +179,17 @@ public final class OnlinePlaybackController implements AutoCloseable {
                 "error", submissionFailed ? status : state.failed() ? state.status() : "");
     }
     public synchronized void playSelected(Target target, Runnable setup) {
-        submitSelected(target, setup, QueueAction.PLAY);
+        playSelected(target, setup, null);
+    }
+    public synchronized void playSelected(Target target, Runnable setup, Quality quality) {
+        submitSelected(target, setup, QueueAction.PLAY, quality);
     }
     public synchronized void insertSelected(Target target, Runnable setup, QueueAction action) {
         if (action == null || action == QueueAction.PLAY) throw new IllegalArgumentException("Insertion position required");
-        submitSelected(target, setup, action);
+        submitSelected(target, setup, action, null);
     }
-    private void submitSelected(Target target, Runnable setup, QueueAction action) {
-        prepare(target);
+    private void submitSelected(Target target, Runnable setup, QueueAction action, Quality quality) {
+        prepare(target,quality);
         intent = new PlayIntent(token, java.util.Objects.requireNonNull(setup), System.nanoTime() + TimeUnit.SECONDS.toNanos(30), action);
     }
     private void dispatchPlayIntent() {

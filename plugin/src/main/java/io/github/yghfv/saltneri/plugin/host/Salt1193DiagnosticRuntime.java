@@ -55,7 +55,7 @@ public final class Salt1193DiagnosticRuntime implements AutoCloseable {
         store=savedStore;tracks=savedTracks;resolver=savedResolver;
         }
         var entry=store.save(audio.target(),new io.github.yghfv.saltneri.plugin.library.Catalog.Item(
-                io.github.yghfv.saltneri.plugin.library.Catalog.Kind.TRACK,audio.target().id(),audio.metadata().title(),audio.metadata().artist(),0,true));
+                io.github.yghfv.saltneri.plugin.library.Catalog.Kind.TRACK,audio.target().id(),audio.metadata().title(),audio.metadata().artist(),0,true),audio.preferredQuality());
         if(!accountActive.getAsBoolean()) throw new SecurityException("Account changed");
         tracks.prime(entry,audio,resolver.revision(entry.target().platform()));
         Object item=media.create(entry.trackId(),audio.metadata().title(),audio.metadata().artist(),audio.metadata().album(),audio.metadata().albumArtist(),entry.path());

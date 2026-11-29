@@ -3,6 +3,7 @@ package io.github.yghfv.saltneri.plugin.host;
 import io.github.yghfv.saltneri.plugin.auth.AccountPlatform;
 import io.github.yghfv.saltneri.plugin.library.Catalog;
 import io.github.yghfv.saltneri.plugin.library.OnlinePlaybackController.Target;
+import io.github.yghfv.saltneri.plugin.qqmusic.QqMusicClient.Quality;
 import java.io.*;
 import java.nio.file.*;
 import java.security.MessageDigest;
@@ -10,14 +11,21 @@ import java.util.*;
 
 /** Durable logical targets only: never cookies, account identities or expiring media URLs. */
 public final class SavedTrackStore implements AutoCloseable {
+    private static final int TRACK_RECORD = 0x53454f31;
+    private static final int QUALITY_TRACK_RECORD = 0x53454f33;
     public static final class Entry {
         private final String id,title;
         private final Target target;
         private volatile String artist;
         private final long duration;
         private final PlaybackCoverFile cover;
+        private final Quality quality;
         public Entry(String id,Target target,String title,String artist,long duration,PlaybackCoverFile cover) {
+            this(id,target,title,artist,duration,cover,null);
+        }
+        private Entry(String id,Target target,String title,String artist,long duration,PlaybackCoverFile cover,Quality quality) {
             this.id=id;this.target=target;this.title=title;this.artist=artist;this.duration=duration;this.cover=cover;
+            this.quality=quality;
         }
         public String id(){return id;}
         public Target target(){return target;}
@@ -25,6 +33,7 @@ public final class SavedTrackStore implements AutoCloseable {
         public String artist(){return artist;}
         public long duration(){return duration;}
         public PlaybackCoverFile cover(){return cover;}
+        public Quality quality(){return quality;}
         public String trackId() { return "saltneri:saved:" + id; }
         public String path() { return cover.path(); }
     }
@@ -44,13 +53,17 @@ public final class SavedTrackStore implements AutoCloseable {
                 if(!file.getFileName().toString().matches("[a-f0-9]{64}\\.track") || !Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS)
                         || !file.toRealPath().equals(file) || Files.size(file)>32768) continue;
                 try(var in=new DataInputStream(Files.newInputStream(file))) {
-                    if(in.readInt()!=0x53454f31) continue;
+                    int version=in.readInt();
+                    if(version!=TRACK_RECORD && version!=QUALITY_TRACK_RECORD) continue;
                     Target target=canonical(new Target(AccountPlatform.valueOf(in.readUTF()),in.readUTF()));
-                    String id=id(target), title=text(in.readUTF()), artist=text(in.readUTF()); long duration=in.readLong();
+                    String title=text(in.readUTF()), artist=text(in.readUTF()); long duration=in.readLong();
+                    Quality quality=version==QUALITY_TRACK_RECORD?Quality.find(in.readUTF()):null;
+                    if(version==QUALITY_TRACK_RECORD && quality==null) continue;
+                    String id=id(target,quality);
                     if(!file.getFileName().toString().equals(id+".track") || duration<0 || duration>86400000 || in.read()!=-1) continue;
                     // Like batch records, reserve identities without rechecking the same
                     // directory and artwork for every old single-track record at startup.
-                    entries.put(id,new Entry(id,target,title,artist,duration,PlaybackCoverFile.reservePersistent(root,id)));
+                    entries.put(id,new Entry(id,target,title,artist,duration,PlaybackCoverFile.reservePersistent(root,id),quality));
                 } catch(IOException | IllegalArgumentException ignored) { /* Isolate a damaged entry; retain other playlists. */ }
             }
         }
@@ -103,12 +116,15 @@ public final class SavedTrackStore implements AutoCloseable {
     }
     public boolean owns(String trackId,String path) {return find(trackId,path)!=null;}
     public synchronized Entry save(Target input, Catalog.Item row) throws IOException {
+        return save(input,row,null);
+    }
+    public synchronized Entry save(Target input, Catalog.Item row, Quality quality) throws IOException {
         if(closed) throw new IOException("Saved tracks closed");
         if(row.kind()!=Catalog.Kind.TRACK || !row.enabled()) throw new IllegalArgumentException("Unplayable row");
-        Target target=canonical(input); String id=id(target);
+        Target target=canonical(input); String id=id(target,quality);
         if(entries.containsKey(id)) {
             Entry existing=entries.get(id);
-            if(existing.artist().isBlank() && !text(row.subtitle()).isBlank())
+            if(quality==null && existing.artist().isBlank() && !text(row.subtitle()).isBlank())
                 saveAll(target.platform(),List.of(new Catalog.Item(Catalog.Kind.TRACK,target.id(),existing.title(),row.subtitle(),existing.duration(),true)),()->true);
             return existing;
         }
@@ -119,12 +135,13 @@ public final class SavedTrackStore implements AutoCloseable {
         PlaybackCoverFile cover=PlaybackCoverFile.persistent(root,id);
         try {
             try(var out=new DataOutputStream(Files.newOutputStream(next,StandardOpenOption.CREATE_NEW))) {
-                out.writeInt(0x53454f31); out.writeUTF(target.platform().name()); out.writeUTF(target.id());
+                out.writeInt(quality==null?TRACK_RECORD:QUALITY_TRACK_RECORD); out.writeUTF(target.platform().name()); out.writeUTF(target.id());
                 out.writeUTF(title); out.writeUTF(artist); out.writeLong(duration);
+                if(quality!=null) out.writeUTF(quality.key());
             }
             Files.move(next,file,StandardCopyOption.ATOMIC_MOVE);
             if(closed)throw new IOException("Saved tracks closed");
-            Entry entry=new Entry(id,target,title,artist,duration,cover); entries.put(id,entry); publish();return entry;
+            Entry entry=new Entry(id,target,title,artist,duration,cover,quality); entries.put(id,entry); publish();return entry;
         } finally {if(closed)cover.close();Files.deleteIfExists(next);}
     }
     /** Publish durable identities as one transaction, before a native queue can reference them. */
@@ -193,7 +210,11 @@ public final class SavedTrackStore implements AutoCloseable {
     }
     static boolean matches(Entry entry,Target target) {return target!=null && entry.target().equals(canonical(target));}
     private static String id(Target target) {
-        try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest((target.platform().name()+":"+target.id()).getBytes(java.nio.charset.StandardCharsets.UTF_8))); }
+        return id(target,null);
+    }
+    private static String id(Target target,Quality quality) {
+        String identity=target.platform().name()+":"+target.id()+(quality==null?"":":"+quality.key());
+        try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(identity.getBytes(java.nio.charset.StandardCharsets.UTF_8))); }
         catch(java.security.NoSuchAlgorithmException impossible) { throw new AssertionError(impossible); }
     }
     @Override public void close() {

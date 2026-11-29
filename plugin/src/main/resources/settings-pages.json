@@ -38,8 +38,8 @@
       "key": "qqmusic.quality",
       "type": "list",
       "title": "QQ 音乐音质",
-      "summary": "按当前账号授权逐级降级；只播放完整音轨，不播放试听。",
-      "entries": ["标准", "较高", "极高", "无损", "Hi-Res", "臻品全景声 5.1", "臻品全景声 7.1", "杜比", "DTS:X", "臻品母带"],
+      "summary": "默认播放音质。曲目右键可以单独选择；当前账号无完整音轨权限时可能播放 30 秒试听。",
+      "entries": ["标准 128K", "较高 192K", "极高 320K", "无损", "Hi-Res", "臻品全景声 5.1", "臻品全景声 7.1", "杜比", "DTS:X", "臻品母带"],
       "entry_values": ["standard", "higher", "exhigh", "lossless", "hires", "atmos51", "atmos71", "dolby", "dtsx", "master"],
       "default_value": "standard"
     },

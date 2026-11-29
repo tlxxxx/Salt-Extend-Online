@@ -2,6 +2,7 @@ package io.github.yghfv.saltneri.plugin.ui;
 
 import io.github.yghfv.saltneri.plugin.auth.*;
 import io.github.yghfv.saltneri.plugin.library.*;
+import io.github.yghfv.saltneri.plugin.qqmusic.QqMusicClient.Quality;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.*;
@@ -18,6 +19,13 @@ public final class NativeDesk {
     private final Function<AccountPlatform, AccountLoginController.Snapshot> accounts;
     private final BiConsumer<AccountPlatform, Action> actions;
     private final BooleanSupplier permitted;
+    private TrackDownloadController downloads;
+    public void downloads(TrackDownloadController controller) { downloads=Objects.requireNonNull(controller); }
+    public void downloadRow(String token, Quality quality) {
+        check();
+        if (downloads==null) throw new IllegalStateException("Track downloads unavailable");
+        downloads.start(library.selection(token),Objects.requireNonNull(quality));
+    }
     @FunctionalInterface public interface CookieLoginHandler {void login(AccountPlatform platform,String cookie) throws java.io.IOException;}
     private CookieLoginHandler cookieLogin=(p,c)->{throw new java.io.IOException("Cookie login unavailable");};
     public void cookieLogin(CookieLoginHandler handler) {cookieLogin=Objects.requireNonNull(handler);}
@@ -107,10 +115,13 @@ public final class NativeDesk {
     public void back() { check(); library.back(); }
     public boolean back(AccountPlatform platform) { check(); return library.back(platform); }
     public void playRow(String token) {
+        playRow(token,null);
+    }
+    public void playRow(String token, Quality quality) {
         check();
         library.playRow(token, target -> player.playSelected(target, () -> {
             check(); actions.accept(target.platform(), Action.ARM);
-        }));
+        }, quality));
     }
     public void insertRow(String token, OnlinePlaybackController.QueueAction action) {
         check(); library.playRow(token, target -> {
